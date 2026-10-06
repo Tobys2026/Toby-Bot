@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hermes</title>
+  <link rel="stylesheet" href="vendor/xterm.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="header-left">
+        <button type="button" class="icon-btn" id="sidebar-toggle-btn" title="Toggle sidebar (Alt+B)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="9" y1="4" x2="9" y2="20"></line></svg>
+        </button>
+        <div class="brand"><span class="brand-dot"></span>Hermes</div>
+        <span class="header-sep">/</span>
+        <span class="header-view" id="current-view-title">Chat</span>
+      </div>
+
+      <div class="header-controls">
+        <div class="focus-pill" id="focus-pill" hidden>
+          <span class="focus-ring"></span>
+          <span class="focus-time" id="focus-time">25:00</span>
+          <span class="focus-task" id="focus-task"></span>
+          <button type="button" class="icon-btn sm" id="focus-stop-btn" title="End focus block">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg>
+          </button>
+        </div>
+
+        <button type="button" class="search-btn" id="header-cmd-btn" title="Quick navigation (Ctrl+K)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.5" y2="16.5"></line></svg>
+          <span class="search-btn-label">Search</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+
+        <div class="select-group">
+          <select id="model-select" class="select" title="Model">
+            <option value="hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M">Hermes 4 14B (Q4_K_M)</option>
+          </select>
+          <button type="button" id="refresh-models-btn" class="icon-btn sm" title="Refresh models">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><polyline points="21 3 21 8 16 8"></polyline></svg>
+          </button>
+        </div>
+
+        <select id="voice-select" class="select voice-select" title="Voice">
+          <option value="af_heart">Heart (US Female - Default)</option>
+        </select>
+
+        <label class="switch" title="Read replies aloud">
+          <input type="checkbox" id="auto-speak-toggle" checked />
+          <span class="switch-track"></span>
+          <span class="switch-label">Read aloud</span>
+        </label>
+
+        <button id="stop-speech-btn" class="btn btn-ghost" style="display: none;" title="Stop speech">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
+          Stop
+        </button>
+
+        <button type="button" id="incognito-toggle-btn" class="icon-btn incognito-btn" title="Incognito: RAM only, nothing saved">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><line x1="3" y1="3" x2="21" y2="21"></line></svg>
+        </button>
+
+        <button type="button" id="burn-session-btn" class="btn btn-danger-ghost" style="display: none;" title="Wipe this incognito session">
+          Burn
+        </button>
+
+        <button type="button" id="new-chat-btn" class="btn btn-primary" title="New chat">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>New chat</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="app-main-layout">
+      <aside class="app-sidebar" id="app-sidebar">
+        <nav class="sidebar-scrollable">
+          <div class="nav-group">
+            <button type="button" class="nav-tab active" data-view="chat" id="tab-chat" title="Chat (Alt+1)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+              <span class="tab-label">Chat</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="terminal" id="tab-terminal" title="Terminal (Alt+2)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+              <span class="tab-label">Terminal</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="split" id="tab-split" title="Split view (Alt+3)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+              <span class="tab-label">Split</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <button type="button" class="nav-tab" data-view="tasks" id="tab-tasks" title="Tasks (Alt+0)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+              <span class="tab-label">Tasks</span>
+              <span class="tab-badge" id="sidebar-tasks-count">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="intake" id="tab-intake" title="Project intake (Alt+4)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+              <span class="tab-label">Intake</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="dispatch" id="tab-dispatch" title="Agents (Alt+5)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              <span class="tab-label">Agents</span>
+              <span class="tab-badge live" id="sidebar-dispatch-count">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="cron" id="tab-cron" title="Schedules (Alt+6)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
+              <span class="tab-label">Schedules</span>
+              <span class="tab-badge" id="sidebar-cron-count">0</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <button type="button" class="nav-tab" data-view="context" id="tab-context" title="Memory (Alt+7)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path></svg>
+              <span class="tab-label">Memory</span>
+              <span class="tab-badge" id="sidebar-context-count">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="models" id="tab-models" title="Models (Alt+8)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"></rect><rect x="3" y="14" width="18" height="7" rx="2"></rect><line x1="7" y1="6.5" x2="7.01" y2="6.5"></line><line x1="7" y1="17.5" x2="7.01" y2="17.5"></line></svg>
+              <span class="tab-label">Models</span>
+              <span class="tab-badge" id="sidebar-models-count">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="sessions" id="tab-sessions" title="History (Alt+9)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>
+              <span class="tab-label">History</span>
+              <span class="tab-badge" id="sidebar-sessions-count">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="settings" id="tab-settings" title="Settings">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="17" x2="20" y2="17"></line><circle cx="9" cy="7" r="2.2" fill="var(--bg)"></circle><circle cx="15" cy="17" r="2.2" fill="var(--bg)"></circle></svg>
+              <span class="tab-label">Settings</span>
+              <span class="status-dot" id="sidebar-discord-dot" title="Discord"></span>
+            </button>
+          </div>
+        </nav>
+      </aside>
+
+      <main class="main-content-area">
+        <div id="recording-banner" class="banner banner-recording" style="display: none;">
+          <span class="pulse-dot"></span> Listening… click the mic to stop
+        </div>
+
+        <div id="incognito-banner" class="banner banner-incognito" style="display: none;">
+          <span>Incognito — nothing is saved to disk or sent online</span>
+          <button type="button" id="banner-burn-btn" class="btn btn-sm btn-ghost">Burn session</button>
+        </div>
+
+        <div class="workspace-views view-mode-chat" id="workspace-views">
+
+          <!-- Chat -->
+          <section class="panel-section chat-section" id="chat-panel">
+            <div class="chat-container" id="chat-container">
+              <div class="message assistant">
+                <div class="message-sender">Hermes</div>
+                <div class="message-content">Hey — what are we working on? Type <code>/</code> for commands, or <code>/learn</code> to teach me something.</div>
+                <div class="message-actions">
+                  <button class="speak-msg-btn" title="Listen">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg> Listen
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <footer class="input-container">
+              <div class="attach-strip" id="attach-strip" hidden></div>
+              <form id="chat-form" class="composer">
+                <button type="button" id="attach-btn" class="mic-button" title="Attach image (or paste one)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                </button>
+                <input type="file" id="attach-input" accept="image/*" multiple hidden />
+                <button type="button" id="mic-btn" class="mic-button" title="Speak">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><line x1="12" y1="18" x2="12" y2="22"></line></svg>
+                </button>
+                <input type="text" id="chat-input" placeholder="Message Hermes…" autocomplete="off" required />
+                <button type="submit" id="send-btn" title="Send (Enter)">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                </button>
+                <button type="button" id="stop-response-btn" class="stop-generating-btn" style="display: none;" title="Stop (Esc)">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
+                </button>
+              </form>
+            </footer>
+          </section>
+
+          <!-- Terminal -->
+          <section class="panel-section terminal-section" id="terminal-panel">
+            <div class="terminal-toolbar">
+              <div class="terminal-status">
+                <span class="live-dot"></span>
+                <span>bash</span>
+                <span class="terminal-env-badge" id="terminal-model-badge">Hermes 4 14B</span>
+              </div>
+              <div class="terminal-quick-actions">
+                <button type="button" class="chip quick-cmd-btn" data-cmd="ollama list\n">ollama list</button>
+                <button type="button" class="chip quick-cmd-btn" data-cmd="git status\n">git status</button>
+                <button type="button" class="chip quick-cmd-btn" data-cmd="ls -la\n">ls -la</button>
+                <span class="toolbar-divider"></span>
+                <button type="button" id="term-clear-btn" class="btn btn-sm btn-ghost">Clear</button>
+                <button type="button" id="term-restart-btn" class="btn btn-sm btn-ghost danger">Restart</button>
+              </div>
+            </div>
+            <div class="terminal-body" id="terminal-wrapper">
+              <div id="terminal-mount"></div>
+            </div>
+          </section>
+
+          <!-- Intake -->
+          <section class="panel-section" id="intake-panel">
+            <div class="view-scroll-container">
+              <h2 class="view-title">New project</h2>
+
+              <div class="stepper">
+                <div class="intake-step active" id="step-1-badge">Brainstorm</div>
+                <div class="intake-step" id="step-2-badge">Research</div>
+                <div class="intake-step" id="step-3-badge">Scaffold</div>
+                <div class="intake-step" id="step-4-badge">Dispatch</div>
+                <div class="intake-step" id="step-5-badge">Verify</div>
+              </div>
+
+              <div class="card">
+                <form id="intake-project-form" class="form">
+                  <div class="form-row">
+                    <label class="field grow-2">
+                      <span>Name</span>
+                      <input type="text" id="intake-name-input" placeholder="quantum-gateway-api" required />
+                    </label>
+                    <label class="field">
+                      <span>Engine</span>
+                      <select id="intake-dispatch-engine" class="select">
+                        <option value="claude">Claude Code</option>
+                        <option value="antigravity">Antigravity</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span>What should it do?</span>
+                    <textarea id="intake-desc-input" rows="4" placeholder="Goal, features, stack…" required></textarea>
+                  </label>
+                  <div class="form-actions">
+                    <button type="submit" id="start-intake-btn" class="btn btn-primary">Start pipeline</button>
+                  </div>
+                </form>
+
+                <div id="intake-terminal-view" class="log-view" style="display: none;">
+                  <div class="log-header"><span class="pulse-dot"></span><span id="intake-status-title">Running…</span></div>
+                  <pre class="log-body" id="intake-terminal-output"></pre>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Agents -->
+          <section class="panel-section" id="dispatch-panel">
+            <div class="view-scroll-container">
+              <h2 class="view-title">Agents</h2>
+
+              <div class="card">
+                <form id="dispatch-task-form" class="form">
+                  <div class="form-row">
+                    <label class="field">
+                      <span>Engine</span>
+                      <select id="dispatch-engine-select" class="select">
+                        <option value="claude_code">Claude Code</option>
+                        <option value="antigravity">Antigravity</option>
+                      </select>
+                    </label>
+                    <label class="field grow-2">
+                      <span>Directory</span>
+                      <input type="text" id="dispatch-dir-input" placeholder="~/hermes-scratch" />
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span>Task</span>
+                    <textarea id="dispatch-prompt-input" rows="3" placeholder="Refactor the async handlers and add tests" required></textarea>
+                  </label>
+                  <div class="form-actions">
+                    <button type="submit" id="dispatch-submit-btn" class="btn btn-primary">Dispatch</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="section-head">
+                <h3>Injected rules</h3>
+                <button type="button" class="btn btn-sm btn-ghost" id="dispatch-view-memory-btn">Edit</button>
+              </div>
+              <div class="injected-rules-chips" id="injected-rules-chips"></div>
+
+              <div class="stack" id="dispatch-proposals-container"></div>
+
+              <div class="section-head"><h3>Jobs</h3></div>
+              <div class="stack" id="dispatch-jobs-list">
+                <div class="empty-facts-notice">Nothing yet.</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Schedules -->
+          <section class="panel-section" id="cron-panel">
+            <div class="view-scroll-container">
+              <h2 class="view-title">Schedules</h2>
+
+              <div class="card">
+                <form id="new-cron-form" class="form">
+                  <div class="segmented" id="cron-kind-group">
+                    <button type="button" class="settings-subtab active" data-kind="reminder">Reminder</button>
+                    <button type="button" class="settings-subtab" data-kind="prompt">Ask Hermes</button>
+                  </div>
+                  <div class="form-row">
+                    <label class="field grow-2">
+                      <span>Name</span>
+                      <input type="text" id="cron-name-input" placeholder="Stretch break" required />
+                    </label>
+                    <label class="field">
+                      <span>When</span>
+                      <select id="cron-when-select" class="select">
+                        <option value="once">Once at</option>
+                        <option value="daily">Daily at</option>
+                        <option value="every">Every (min)</option>
+                      </select>
+                    </label>
+                    <label class="field narrow">
+                      <span id="cron-at-label">Time</span>
+                      <input type="time" id="cron-at-input" required />
+                      <input type="number" id="cron-interval-input" min="1" value="60" hidden />
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span id="cron-prompt-label">Message</span>
+                    <textarea id="cron-prompt-input" rows="2" placeholder="Stand up and stretch" required></textarea>
+                  </label>
+                  <div class="form-actions">
+                    <div class="check-row">
+                      <label class="check"><input type="checkbox" id="cron-desktop-toggle" checked /><span>Desktop</span></label>
+                      <label class="check"><input type="checkbox" id="cron-discord-toggle" /><span>Discord</span></label>
+                      <label class="check"><input type="checkbox" id="cron-speak-toggle" /><span>Speak</span></label>
+                    </div>
+                    <button type="submit" id="add-cron-job-btn" class="btn btn-primary">Add</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="preset-row">
+                <button type="button" class="chip" id="preset-briefing-btn">+ Morning briefing</button>
+                <button type="button" class="chip" id="preset-wrapup-btn">+ Evening wrap-up</button>
+                <button type="button" class="chip" id="preset-break-btn">+ Hourly break</button>
+              </div>
+
+              <div class="section-head"><h3>Jobs</h3></div>
+              <div class="stack" id="cron-jobs-grid"></div>
+
+              <details class="quiet-details">
+                <summary>Discord webhook (fallback when the bot is off)</summary>
+                <div class="inline-form">
+                  <input type="text" id="discord-webhook-input" placeholder="https://discord.com/api/webhooks/…" />
+                  <button type="button" id="save-webhook-btn" class="btn btn-primary">Save</button>
+                  <button type="button" id="test-webhook-btn" class="btn btn-ghost">Test</button>
+                </div>
+                <span id="webhook-status-msg" class="hint"></span>
+              </details>
+            </div>
+          </section>
+
+          <!-- Memory -->
+          <section class="panel-section" id="context-panel">
+            <div class="view-scroll-container">
+              <div class="view-title-row">
+                <h2 class="view-title">Memory</h2>
+                <span class="sync-pill"><span class="live-dot"></span><span id="context-page-sync-status">Synced</span></span>
+              </div>
+
+              <div class="segmented settings-subtabs" id="context-page-subtabs">
+                <button type="button" class="settings-subtab active" data-context-tab="user-profile" id="context-tab-user-btn">
+                  About you <span class="count" id="user-facts-tab-count">0</span>
+                </button>
+                <button type="button" class="settings-subtab" data-context-tab="agent-memory" id="context-tab-memory-btn">
+                  Rules <span class="count" id="memory-facts-tab-count">0</span>
+                </button>
+                <button type="button" class="settings-subtab" data-context-tab="raw-editor" id="context-tab-editor-btn">Raw</button>
+                <button type="button" class="settings-subtab" data-context-tab="soul-directives" id="context-tab-soul-btn">Persona</button>
+              </div>
+
+              <div class="context-page-pane active" id="pane-page-user-profile">
+                <div class="inline-form">
+                  <input type="text" id="new-user-fact-input" placeholder="Add a fact about you…" />
+                  <button type="button" id="add-user-fact-btn" class="btn btn-primary">Add</button>
+                </div>
+                <div class="facts-container" id="user-facts-list"></div>
+              </div>
+
+              <div class="context-page-pane" id="pane-page-agent-memory" style="display: none;">
+                <div class="inline-form">
+                  <input type="text" id="new-memory-fact-input" placeholder="Add a rule or convention…" />
+                  <button type="button" id="add-memory-fact-btn" class="btn btn-primary">Add</button>
+                </div>
+                <div class="facts-container" id="memory-facts-list"></div>
+              </div>
+
+              <div class="context-page-pane" id="pane-page-raw-editor" style="display: none;">
+                <div class="editor-toolbar">
+                  <select id="raw-editor-select" class="select">
+                    <option value="user">USER.md</option>
+                    <option value="memory">MEMORY.md</option>
+                  </select>
+                  <button type="button" id="save-raw-context-btn" class="btn btn-primary">Save</button>
+                </div>
+                <textarea id="raw-context-textarea" class="raw-context-editor" spellcheck="false"></textarea>
+              </div>
+
+              <div class="context-page-pane" id="pane-page-soul-directives" style="display: none;">
+                <pre id="soul-directives-content" class="soul-pre"></pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- Models -->
+          <section class="panel-section" id="models-panel">
+            <div class="view-scroll-container">
+              <div class="view-title-row">
+                <h2 class="view-title">Models</h2>
+                <div class="stats">
+                  <span class="stat" id="stat-ollama-pill"><span class="stat-dot" id="stat-ollama-dot"></span><span id="stat-ollama-val">Checking…</span></span>
+                  <span class="stat"><span class="stat-val" id="stat-models-count">0</span> installed</span>
+                  <span class="stat"><span class="stat-val" id="stat-storage-val">0.0 GB</span></span>
+                  <button type="button" id="settings-refresh-btn" class="icon-btn sm" title="Refresh">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><polyline points="21 3 21 8 16 8"></polyline></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="segmented settings-subtabs" id="settings-subtabs">
+                <button type="button" class="settings-subtab active" data-subtab="installed" id="subtab-installed-btn">
+                  Installed <span class="count" id="installed-tab-badge">0</span>
+                </button>
+                <button type="button" class="settings-subtab" data-subtab="install-new" id="subtab-install-btn">Get more</button>
+                <button type="button" class="settings-subtab" data-subtab="presets" id="subtab-presets-btn">Presets</button>
+              </div>
+
+              <div id="active-install-card" class="card install-card" style="display: none;">
+                <div class="install-row">
+                  <span class="pulse-dot"></span>
+                  <span class="install-name" id="install-model-name">…</span>
+                  <span class="install-step" id="install-status-text">Connecting…</span>
+                  <button type="button" id="cancel-install-btn" class="btn btn-sm btn-ghost">Cancel</button>
+                </div>
+                <div class="progress"><div class="progress-bar" id="install-progress-bar" style="width: 0%;"></div></div>
+                <div class="install-meta">
+                  <span id="install-bytes-text">0 MB / 0 MB</span>
+                  <span id="install-percent-text">0%</span>
+                </div>
+              </div>
+
+              <div class="settings-pane active" id="pane-installed-models">
+                <div class="toolbar">
+                  <div class="search-field">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.5" y2="16.5"></line></svg>
+                    <input type="text" id="installed-search-input" placeholder="Filter models" />
+                  </div>
+                  <div class="filter-pills" id="installed-filter-group">
+                    <button type="button" class="filter-pill active" data-filter="all">All <span id="filter-count-all">0</span></button>
+                    <button type="button" class="filter-pill" data-filter="visible">Visible <span id="filter-count-visible">0</span></button>
+                    <button type="button" class="filter-pill" data-filter="hidden">Hidden <span id="filter-count-hidden">0</span></button>
+                  </div>
+                </div>
+                <div class="grid" id="installed-models-grid"></div>
+              </div>
+
+              <div class="settings-pane" id="pane-install-new" style="display: none;">
+                <form id="custom-pull-form" class="inline-form">
+                  <input type="text" id="custom-model-input" placeholder="qwen2.5-coder:7b or hf.co/org/repo" autocomplete="off" required />
+                  <button type="submit" id="custom-pull-submit-btn" class="btn btn-primary">Install</button>
+                </form>
+                <div class="section-head"><h3>Recommended</h3></div>
+                <div class="grid" id="catalog-models-grid"></div>
+              </div>
+
+              <div class="settings-pane" id="pane-presets" style="display: none;">
+                <div class="list">
+                  <div class="list-row">
+                    <span class="preset-badge fast-badge">Fast</span>
+                    <span class="list-title mono">gemma4:e4b</span>
+                    <span class="list-meta">temp 0.1 · 128K</span>
+                  </div>
+                  <div class="list-row">
+                    <span class="preset-badge reasoning-badge">Reasoning</span>
+                    <span class="list-title mono">gemma4:26b</span>
+                    <span class="list-meta">temp 0.7 · 256K</span>
+                  </div>
+                  <div class="list-row">
+                    <span class="preset-badge default-badge">Default</span>
+                    <span class="list-title mono">Hermes-4-14B Q4_K_M</span>
+                    <span class="list-meta">temp 0.7 · 40K</span>
+                  </div>
+                </div>
+                <p class="hint">Edit in <code>models.yaml</code>.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tasks -->
+          <section class="panel-section" id="tasks-panel">
+            <div class="view-scroll-container narrow-view">
+              <div class="view-title-row">
+                <h2 class="view-title">Tasks</h2>
+                <div class="title-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" id="tasks-clear-done-btn">Clear done</button>
+                </div>
+              </div>
+              <form id="task-add-form" class="task-add">
+                <input type="text" id="task-add-input" placeholder="What's on your mind? Enter to add" autocomplete="off" />
+                <button type="button" class="btn btn-sm btn-ghost" id="task-sort-btn" title="Let Hermes file it (task, reminder or memory)">Sort it</button>
+              </form>
+              <div class="task-group" id="task-group-now">
+                <div class="task-group-head">Now</div>
+                <div class="task-list" id="tasks-now"></div>
+              </div>
+              <div class="task-group">
+                <div class="task-group-head">Next</div>
+                <div class="task-list" id="tasks-next"></div>
+              </div>
+              <div class="task-group" id="task-group-done">
+                <div class="task-group-head">Done</div>
+                <div class="task-list" id="tasks-done"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Settings -->
+          <section class="panel-section" id="settings-panel">
+            <div class="view-scroll-container narrow-view">
+              <h2 class="view-title">Settings</h2>
+
+              <div class="segmented" id="prefs-tabs">
+                <button type="button" class="settings-subtab active" data-pane="general">General</button>
+                <button type="button" class="settings-subtab" data-pane="tools">Tools</button>
+                <button type="button" class="settings-subtab" data-pane="discord">Discord <span class="status-dot" id="prefs-discord-dot"></span></button>
+                <button type="button" class="settings-subtab" data-pane="library">Library</button>
+              </div>
+
+              <div class="prefs-pane active" data-pane="general">
+                <div class="list">
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Keep running when closed<small>Discord, reminders and focus timers keep working</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="run_in_background" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Speak check-ins and alerts</span>
+                    <span class="switch"><input type="checkbox" data-setting="speak_alerts" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Context size<small>Bigger remembers more of the chat, uses more VRAM</small></span>
+                    <select class="select" data-setting="num_ctx" data-type="number">
+                      <option value="8192">8K</option>
+                      <option value="16384">16K</option>
+                      <option value="32768">32K</option>
+                      <option value="65536">64K</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="section-head"><h3>Quick capture</h3></div>
+                <p class="hint">Bind this to a key in System Settings &gt; Keyboard &gt; Shortcuts &gt; Add New &gt; Command.</p>
+                <div class="inline-form">
+                  <input type="text" id="capture-command" class="mono" readonly />
+                  <button type="button" class="btn btn-ghost" id="copy-capture-cmd">Copy</button>
+                  <button type="button" class="btn btn-ghost" id="try-capture-btn">Try it</button>
+                </div>
+                <div class="section-head"><h3>App</h3></div>
+                <div><button type="button" class="btn btn-danger-ghost" id="quit-app-btn">Quit Hermes</button></div>
+              </div>
+
+              <div class="prefs-pane" data-pane="tools">
+                <div class="list">
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Let Hermes use tools<small>Files, shell, tasks, schedules, memory, git, screen</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="tools_enabled" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Run read-only commands without asking<small>ls, cat, git status, nvidia-smi…</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="auto_approve_safe_shell" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Web search and fetch<small>Sends queries off this machine</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="web_enabled" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">SearXNG URL<small>Optional private search; empty uses DuckDuckGo</small></span>
+                    <input type="text" class="row-input" data-setting="searxng_url" placeholder="http://localhost:8888" />
+                  </label>
+                </div>
+                <div class="section-head"><h3>Always allowed</h3></div>
+                <div class="injected-rules-chips" id="always-allowed-chips"></div>
+              </div>
+
+              <div class="prefs-pane" data-pane="discord">
+                <div class="discord-status" id="discord-status-line">
+                  <span class="status-dot"></span><span id="discord-status-text">Off</span>
+                </div>
+                <div class="inline-form">
+                  <input type="password" id="discord-token-input" placeholder="Bot token" autocomplete="off" />
+                  <button type="button" class="btn btn-primary" id="discord-connect-btn">Connect</button>
+                  <button type="button" class="btn btn-ghost" id="discord-disconnect-btn">Disconnect</button>
+                </div>
+                <ol class="steps" id="discord-steps">
+                  <li>Create an app at <a href="#" id="discord-portal-link">discord.com/developers</a> &gt; Bot &gt; Reset Token, paste it above.</li>
+                  <li><button type="button" class="link-btn" id="discord-invite-btn">Invite the bot</button> to a server you're in.</li>
+                  <li>DM the bot "hi", then approve the request below.</li>
+                </ol>
+                <div class="stack" id="discord-pairs"></div>
+                <div class="list" id="discord-owner-row" hidden>
+                  <div class="list-row">
+                    <span class="list-title">Paired with <strong id="discord-owner-name"></strong></span>
+                    <button type="button" class="btn btn-sm btn-ghost" id="discord-test-btn">Send test</button>
+                    <button type="button" class="btn btn-sm btn-danger-ghost" id="discord-unpair-btn">Unpair</button>
+                  </div>
+                </div>
+                <div class="list">
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Spoken replies<small>Attach a Kokoro voice note to each answer</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="discord.voice_replies" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Allow approvals from Discord<small>Shell commands, file edits and dispatches via buttons</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="discord.remote_approvals" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Send notifications here<small>Reminders, schedules, finished dispatches</small></span>
+                    <span class="switch"><input type="checkbox" data-setting="discord.notifications" /><span class="switch-track"></span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="prefs-pane" data-pane="library">
+                <p class="hint">Drop notes, docs and PDFs here; Hermes searches them with <code>search_documents</code>.</p>
+                <div class="list">
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Folder</span>
+                    <input type="text" class="row-input mono" data-setting="library_dir" />
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Embedding model<small>Install it from Models first</small></span>
+                    <input type="text" class="row-input mono" data-setting="embed_model" />
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <span class="hint" id="library-status-text"></span>
+                  <button type="button" class="btn btn-ghost" id="library-open-btn">Open folder</button>
+                  <button type="button" class="btn btn-primary" id="library-reindex-btn">Index now</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- History -->
+          <section class="panel-section" id="sessions-panel">
+            <div class="view-scroll-container">
+              <div class="view-title-row">
+                <h2 class="view-title">History</h2>
+                <button type="button" class="btn btn-primary" id="sessions-page-new-chat-btn">New chat</button>
+              </div>
+              <div class="search-field wide">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.5" y2="16.5"></line></svg>
+                <input type="text" id="sessions-search-input" placeholder="Search conversations" />
+              </div>
+              <div class="stack" id="sessions-full-grid"></div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Command palette -->
+  <div id="cmd-palette-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog cmd-palette-dialog">
+      <div class="cmd-palette-search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.5" y2="16.5"></line></svg>
+        <input type="text" id="cmd-palette-input" placeholder="Jump to…" autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div class="cmd-palette-results" id="cmd-palette-results"></div>
+    </div>
+  </div>
+
+  <!-- Sessions modal -->
+  <div id="sessions-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title">History</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="modal-new-chat-btn" class="btn btn-primary btn-sm">New chat</button>
+          <button type="button" class="icon-btn" id="sessions-modal-close-btn" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="stack" id="sessions-list-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context modal -->
+  <div id="context-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title">Memory</h2>
+        <div class="modal-header-actions">
+          <span class="mono muted" id="context-filepath-badge">~/.hermes/memories/USER.md</span>
+          <button type="button" class="icon-btn" id="context-modal-close-btn" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="segmented modal-tabs">
+        <button type="button" class="context-tab active" data-tab="user-profile">About you</button>
+        <button type="button" class="context-tab" data-tab="agent-memory">Rules</button>
+        <button type="button" class="context-tab" data-tab="raw-editor">Raw</button>
+        <button type="button" class="context-tab" data-tab="soul-directives">Persona</button>
+      </div>
+      <div class="modal-body" id="modal-context-body"></div>
+      <div class="modal-footer">
+        <span class="muted" id="context-sync-status">Synced</span>
+        <button type="button" class="btn btn-ghost" id="context-modal-done-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Uninstall modal -->
+  <div id="uninstall-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 class="modal-title">Uninstall <span id="uninstall-target-name"></span>?</h2>
+        <button type="button" class="icon-btn" id="uninstall-modal-close-btn" title="Close (Esc)">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="details" id="uninstall-details-card"></div>
+      </div>
+      <div class="modal-footer">
+        <span class="muted" id="uninstall-status-msg"></span>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-ghost" id="uninstall-cancel-btn">Cancel</button>
+          <button type="button" class="btn btn-danger" id="uninstall-confirm-btn"><span id="uninstall-btn-label">Uninstall</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="learning-toast" class="toast" style="display: none;">
+    <div class="toast-body">
+      <div class="toast-title" id="toast-title"></div>
+      <div class="toast-fact" id="toast-fact-text"></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-ghost" id="toast-undo-btn">Undo</button>
+    <button type="button" class="icon-btn sm" id="toast-close-btn" title="Dismiss">✕</button>
+  </div>
+
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/xterm-addon-fit.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

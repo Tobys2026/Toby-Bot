@@ -1,0 +1,15 @@
+models:
+  # Fast executor for agent loops, file reading, and command runs
+  fast:
+    provider: ollama
+    name: gemma4:e4b
+    base_url: http://localhost:11434/v1
+    temperature: 0.1
+
+  # High-reasoning planner for architecture, math, and complex refactors
+  reasoning:
+    provider: ollama
+    name: gemma4:26b
+    base_url: http://localhost:11434/v1
+    temperature: 0.7
+    system_prompt_suffix: "<|think|>"

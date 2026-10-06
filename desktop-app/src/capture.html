@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick capture</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #17181b;
+      --line: #33343a;
+      --text: #ececee;
+      --text-3: #6d6d76;
+      --accent: #4fd1b0;
+      --font: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: transparent; overflow: hidden; }
+    body { font-family: var(--font); display: grid; place-items: center; padding: 6px; }
+    .box {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 52px;
+      padding: 0 16px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+      animation: pop 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .box:focus-within { border-color: rgba(79, 209, 176, 0.5); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+    input {
+      flex: 1;
+      background: none;
+      border: 0;
+      outline: none;
+      color: var(--text);
+      font: inherit;
+      font-size: 16px;
+    }
+    input::placeholder { color: var(--text-3); }
+    kbd { color: var(--text-3); font: 11px var(--font); }
+    @keyframes pop { from { opacity: 0; transform: scale(0.98); } }
+  </style>
+</head>
+<body>
+  <form class="box" id="form">
+    <span class="dot"></span>
+    <input id="text" placeholder="Capture a thought, task or reminder…" autocomplete="off" autofocus />
+    <kbd>Enter</kbd>
+  </form>
+  <script src="capture.js"></script>
+</body>
+</html>

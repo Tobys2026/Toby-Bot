@@ -1,0 +1,16 @@
+# Build output
+desktop-app/src-tauri/target/
+desktop-app/node_modules/
+desktop-app/dist/
+
+# Local backups
+desktop-app/.ui-backup/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Env / secrets
+.env
+.env.*
