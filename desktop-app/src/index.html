@@ -90,6 +90,10 @@
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
               <span class="tab-label">Split</span>
             </button>
+            <button type="button" class="nav-tab" data-view="code" id="tab-code" title="Code (Alt+E)">
+              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+              <span class="tab-label">Code</span>
+            </button>
           </div>
 
           <div class="nav-group">
@@ -168,10 +172,10 @@
             <footer class="input-container">
               <div class="attach-strip" id="attach-strip" hidden></div>
               <form id="chat-form" class="composer">
-                <button type="button" id="attach-btn" class="mic-button" title="Attach image (or paste one)">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                <button type="button" id="attach-btn" class="mic-button" title="Attach files: images, audio, video, PDFs, documents, spreadsheets, code (or paste / drop them)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
                 </button>
-                <input type="file" id="attach-input" accept="image/*" multiple hidden />
+                <input type="file" id="attach-input" multiple hidden />
                 <button type="button" id="mic-btn" class="mic-button" title="Speak">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><line x1="12" y1="18" x2="12" y2="22"></line></svg>
                 </button>
@@ -205,6 +209,61 @@
             </div>
             <div class="terminal-body" id="terminal-wrapper">
               <div id="terminal-mount"></div>
+            </div>
+          </section>
+
+          <!-- Code -->
+          <section class="panel-section code-section" id="code-panel">
+            <div class="code-toolbar">
+              <div class="code-tabs" id="code-tabs"></div>
+              <div class="code-actions">
+                <button type="button" id="code-new-btn" class="btn btn-sm btn-ghost" title="New tab: paste a script into it">New</button>
+                <button type="button" id="code-open-btn" class="btn btn-sm btn-ghost" title="Open a file (Ctrl+O)">Open</button>
+                <button type="button" id="code-save-btn" class="btn btn-sm btn-ghost" title="Save (Ctrl+S, Ctrl+Shift+S to save as)">Save</button>
+                <select id="code-lang-select" class="select select-sm" title="Language"></select>
+                <span class="toolbar-divider"></span>
+                <button type="button" id="code-run-btn" class="btn btn-sm btn-primary" title="Run (F5)">Run</button>
+                <button type="button" id="code-stop-btn" class="btn btn-sm btn-danger-ghost" hidden>Stop</button>
+              </div>
+            </div>
+            <div class="code-body">
+              <div class="code-main">
+                <div class="code-empty" id="code-empty">
+                  <p>Open a file, or start a new tab and paste a script into it.</p>
+                  <div class="code-empty-actions">
+                    <button type="button" class="btn btn-primary" id="code-empty-new">New tab</button>
+                    <button type="button" class="btn btn-ghost" id="code-empty-open">Open file</button>
+                  </div>
+                </div>
+                <div class="code-editor-host" id="code-editor-host"></div>
+                <div class="code-editor-host" id="code-diff-host" hidden></div>
+                <div class="code-output" id="code-output" hidden>
+                  <div class="code-output-head">
+                    <span id="code-output-title">Output</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm btn-primary" id="code-fix-btn" hidden>Ask Hermes to fix</button>
+                    <button type="button" class="icon-btn sm" id="code-output-close" title="Close">✕</button>
+                  </div>
+                  <pre id="code-output-pre"></pre>
+                </div>
+                <div class="code-statusbar"><span id="code-status"></span></div>
+              </div>
+              <aside class="code-assistant">
+                <div class="code-thread" id="code-thread"></div>
+                <div class="code-review-panel" id="code-review-panel" hidden></div>
+                <form class="code-composer" id="code-form">
+                  <label class="code-scope disabled" id="code-scope-row">
+                    <input type="checkbox" id="code-scope-toggle" disabled />
+                    <span id="code-scope-label">Select lines to limit changes to them</span>
+                  </label>
+                  <textarea id="code-input" rows="3" placeholder="What should Hermes fix or change? (Ctrl+L)"></textarea>
+                  <div class="code-composer-actions">
+                    <span class="hint">Enter sends · Shift+Enter new line</span>
+                    <button type="submit" class="btn btn-sm btn-primary" id="code-send-btn">Send</button>
+                    <button type="button" class="btn btn-sm btn-danger-ghost" id="code-stop-ai-btn" hidden>Stop</button>
+                  </div>
+                </form>
+              </aside>
             </div>
           </section>
 
@@ -379,6 +438,9 @@
                 <button type="button" class="settings-subtab" data-context-tab="agent-memory" id="context-tab-memory-btn">
                   Rules <span class="count" id="memory-facts-tab-count">0</span>
                 </button>
+                <button type="button" class="settings-subtab" data-context-tab="coding-rules" id="context-tab-coding-btn">
+                  Coding <span class="count" id="coding-rules-tab-count">0</span>
+                </button>
                 <button type="button" class="settings-subtab" data-context-tab="raw-editor" id="context-tab-editor-btn">Raw</button>
                 <button type="button" class="settings-subtab" data-context-tab="soul-directives" id="context-tab-soul-btn">Persona</button>
               </div>
@@ -397,6 +459,28 @@
                   <button type="button" id="add-memory-fact-btn" class="btn btn-primary">Add</button>
                 </div>
                 <div class="facts-container" id="memory-facts-list"></div>
+              </div>
+
+              <div class="context-page-pane" id="pane-page-coding-rules" style="display: none;">
+                <p class="hint">Learned from the changes you accept, reject, rewrite or revert, and from what you tell Hermes about its code. Used whenever Hermes writes code, and added to AGENTS.md for dispatched agents.</p>
+                <div class="coding-stats" id="coding-stats"></div>
+                <div class="inline-form">
+                  <select id="new-coding-rule-section" class="select">
+                    <option value="general">All languages</option>
+                    <option value="python">Python</option>
+                    <option value="bash">Bash</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="rust">Rust</option>
+                    <option value="go">Go</option>
+                    <option value="c">C</option>
+                    <option value="cpp">C++</option>
+                    <option value="java">Java</option>
+                  </select>
+                  <input type="text" id="new-coding-rule-input" placeholder="Add a coding rule, e.g. Use pathlib for file paths" />
+                  <button type="button" id="add-coding-rule-btn" class="btn btn-primary">Add</button>
+                </div>
+                <div class="facts-container" id="coding-rules-list"></div>
               </div>
 
               <div class="context-page-pane" id="pane-page-raw-editor" style="display: none;">
@@ -589,6 +673,23 @@
                     <span class="list-title">SearXNG URL<small>Optional private search; empty uses DuckDuckGo</small></span>
                     <input type="text" class="row-input" data-setting="searxng_url" placeholder="http://localhost:8888" />
                   </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Documents folder<small>Where create_document saves Word, PDF, slides and spreadsheets</small></span>
+                    <input type="text" class="row-input mono" data-setting="documents_dir" />
+                  </label>
+                  <label class="list-row toggle-row">
+                    <span class="list-title">Speech-to-text model<small id="stt-status-hint">Local faster-whisper, for voice, audio and video files</small></span>
+                    <select class="select" data-setting="stt_model">
+                      <option value="tiny">Tiny (fastest)</option>
+                      <option value="base">Base</option>
+                      <option value="small">Small (default)</option>
+                      <option value="medium">Medium (most accurate, slow)</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <span class="hint" id="stt-download-status"></span>
+                  <button type="button" class="btn btn-ghost" id="stt-download-btn">Download speech model</button>
                 </div>
                 <div class="section-head"><h3>Always allowed</h3></div>
                 <div class="injected-rules-chips" id="always-allowed-chips"></div>
@@ -633,7 +734,7 @@
               </div>
 
               <div class="prefs-pane" data-pane="library">
-                <p class="hint">Drop notes, docs and PDFs here; Hermes searches them with <code>search_documents</code>.</p>
+                <p class="hint">Drop notes, PDFs, Word documents, slides and spreadsheets here; Hermes searches them with <code>search_documents</code>.</p>
                 <div class="list">
                   <label class="list-row toggle-row">
                     <span class="list-title">Folder</span>
@@ -758,5 +859,6 @@
   <script src="vendor/xterm.js"></script>
   <script src="vendor/xterm-addon-fit.js"></script>
   <script type="module" src="main.js"></script>
+  <script type="module" src="ide.js"></script>
 </body>
 </html>

@@ -1,8 +1,13 @@
 pub mod agent;
+pub mod attachments;
+pub mod code;
 pub mod cron;
 pub mod discord;
 pub mod dispatch;
+pub mod documents;
+pub mod feedback;
 pub mod focus;
+pub mod ide;
 pub mod learning;
 pub mod library;
 pub mod notify;
@@ -961,6 +966,7 @@ async fn ask_ai(
         tools_enabled: use_tools.unwrap_or(true),
         images: images.unwrap_or_default(),
         abort: abort_rx,
+        ide: None,
     };
     let result = agent::run_turn(&app, &messages, opts, observer).await;
 
@@ -983,13 +989,39 @@ async fn ask_ai(
 }
 
 #[tauri::command]
-fn resolve_approval(id: String, decision: agent::Decision) -> bool {
-    agent::resolve_approval(&id, decision)
+fn resolve_approval(id: String, decision: agent::Decision, reason: Option<String>) -> bool {
+    agent::resolve_approval(&id, decision, reason)
 }
 
+/// Reverts a change Hermes made. Reverting is feedback too: the change wasn't wanted.
 #[tauri::command]
-fn revert_change(id: String) -> Result<String, String> {
-    tools::revert_checkpoint(&id)
+fn revert_change(app: AppHandle, id: String, reason: Option<String>) -> Result<String, String> {
+    // Hermes's version is what's on disk now; read it before restoring the original.
+    let snapshot = tools::checkpoint_snapshot(&id).map(|(path, original)| {
+        let changed = std::fs::read_to_string(&path).unwrap_or_default();
+        (path, original, changed)
+    });
+    let result = tools::revert_checkpoint(&id)?;
+    if let Some((path, original, changed)) = snapshot {
+        let (before, proposed) = feedback::changed_region(&original, &changed);
+        if !proposed.is_empty() || !before.is_empty() {
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            feedback::record(
+                &app,
+                feedback::FeedbackEvent {
+                    lang: feedback::section_for(Some(&name), None),
+                    kind: "reverted".into(),
+                    file: tools::display_path(&path),
+                    before,
+                    proposed,
+                    reason: reason.unwrap_or_default(),
+                    ..Default::default()
+                },
+                None,
+            );
+        }
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -1360,7 +1392,274 @@ fn purge_incognito_ram() -> Result<(), String> {
             }
         }
     }
+    attachments::purge_incognito();
     Ok(())
+}
+
+// -------------------------------------------------------------
+// Attachments, documents & coding feedback
+// -------------------------------------------------------------
+
+#[derive(Serialize)]
+struct AttachResult {
+    name: String,
+    attachment: Option<attachments::Attachment>,
+    error: Option<String>,
+}
+
+/// Files from the picker or drag-and-drop.
+#[tauri::command]
+async fn attach_paths(paths: Vec<String>, incognito: Option<bool>, vision: Option<bool>) -> Vec<AttachResult> {
+    let mut out = Vec::new();
+    for p in paths.into_iter().take(10) {
+        let name = Path::new(&p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.clone());
+        match attachments::ingest_path(Path::new(&p), incognito.unwrap_or(false), vision.unwrap_or(false)).await {
+            Ok(a) => out.push(AttachResult { name, attachment: Some(a), error: None }),
+            Err(e) => out.push(AttachResult { name, attachment: None, error: Some(e) }),
+        }
+    }
+    out
+}
+
+/// A pasted file (base64).
+#[tauri::command]
+async fn attach_bytes(name: String, data: String, mime: Option<String>, incognito: Option<bool>, vision: Option<bool>) -> Result<attachments::Attachment, String> {
+    let bytes = attachments::decode_b64(&data)?;
+    attachments::ingest_bytes(&name, &bytes, mime.as_deref(), incognito.unwrap_or(false), vision.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_directory(settings::home_dir())
+            .blocking_pick_files()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|f| f.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string())
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Opens a file Hermes created (a document, an edited file) in the default app.
+#[tauri::command]
+fn open_file(path: String) -> Result<(), String> {
+    let p = tools::resolve_path(&path)?;
+    tools::check_readable(&p)?;
+    let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    #[cfg(unix)]
+    let executable = {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let executable = false;
+    // Never launch anything: only documents and media open this way.
+    if !meta.is_file() || executable || matches!(ext.as_str(), "desktop" | "sh" | "bash" | "run" | "appimage" | "exe" | "bat" | "cmd" | "jar" | "py" | "pl") {
+        return Err("Only documents can be opened this way".into());
+    }
+    tauri_plugin_opener::open_path(&p, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct SttStatus {
+    available: bool,
+    model: String,
+}
+
+#[tauri::command]
+fn stt_status() -> SttStatus {
+    SttStatus { available: voice::stt_available(), model: settings::get().stt_model }
+}
+
+#[tauri::command]
+async fn stt_download_model() -> Result<String, String> {
+    voice::download_model(&settings::get().stt_model).await
+}
+
+#[derive(Serialize)]
+struct CodingRules {
+    sections: Vec<feedback::RuleSection>,
+    stats: feedback::FeedbackStats,
+    path: String,
+}
+
+#[tauri::command]
+fn coding_rules() -> CodingRules {
+    CodingRules { sections: feedback::all_rules(), stats: feedback::stats(), path: feedback::rules_path().to_string_lossy().to_string() }
+}
+
+#[tauri::command]
+fn coding_rule_add(app: AppHandle, section: String, rule: String) -> Result<bool, String> {
+    let added = feedback::add_rule(&section, &rule)?;
+    let _ = app.emit("coding-rules-updated", ());
+    Ok(added)
+}
+
+#[tauri::command]
+fn coding_rule_remove(app: AppHandle, section: String, rule: String) -> Result<(), String> {
+    feedback::remove_rule(&section, &rule)?;
+    let _ = app.emit("coding-rules-updated", ());
+    Ok(())
+}
+
+// -------------------------------------------------------------
+// Code view
+// -------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct IdeBuffer {
+    id: String,
+    name: String,
+    path: Option<String>,
+    language: Option<String>,
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct IdeAskRequest {
+    buffer: IdeBuffer,
+    /// Lines the change is limited to (1-based, inclusive).
+    selection: Option<(usize, usize)>,
+    messages: Vec<ChatMessage>,
+    model: Option<String>,
+    turn_id: String,
+    incognito: Option<bool>,
+}
+
+#[derive(Serialize)]
+struct IdeAskResult {
+    reply: String,
+    tools: Vec<agent::ToolTrace>,
+    aborted: bool,
+    /// The buffer after the changes the user accepted.
+    content: String,
+}
+
+#[tauri::command]
+async fn ide_ask(app: AppHandle, state: State<'_, AppState>, request: IdeAskRequest) -> Result<IdeAskResult, String> {
+    let IdeAskRequest { buffer, selection, messages, model, turn_id, incognito } = request;
+    let incognito = incognito.unwrap_or(false);
+    let model = model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| settings::get().model);
+    let path = match buffer.path.as_deref().filter(|p| !p.is_empty()) {
+        Some(p) => {
+            let p = tools::resolve_path(p)?;
+            tools::check_readable(&p)?;
+            Some(p)
+        }
+        None => None,
+    };
+    let total = buffer.content.lines().count().max(1);
+    let scope = selection.filter(|(a, b)| *a >= 1 && a <= b).map(|(a, b)| (a, b.min(total)));
+    let lang = code::Lang::detect(Some(&buffer.name), buffer.language.as_deref(), &buffer.content);
+
+    let last_user = messages.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
+    if !incognito && !last_user.is_empty() {
+        ide::learn_from_message(&app, &buffer.id, &buffer.name, buffer.language.as_deref(), &last_user, &model);
+    }
+
+    let (abort_tx, abort_rx) = tokio::sync::watch::channel(false);
+    if let Ok(mut turns) = state.ai_turns.lock() {
+        turns.insert(turn_id.clone(), abort_tx);
+    }
+    let session = Arc::new(ide::IdeSession {
+        buffer_id: buffer.id,
+        name: buffer.name,
+        path,
+        lang,
+        content: Mutex::new(buffer.content),
+        scope,
+        incognito,
+        model: model.clone(),
+        turn_id: turn_id.clone(),
+    });
+    let observer = Arc::new(agent::DesktopObserver { app: app.clone(), turn_id: turn_id.clone() });
+    let opts = agent::TurnOptions {
+        model,
+        incognito,
+        surface: agent::Surface::Desktop,
+        toolset: tools::Toolset::Ide,
+        tools_enabled: true,
+        images: Vec::new(),
+        abort: abort_rx,
+        ide: Some(session.clone()),
+    };
+    let result = agent::run_turn(&app, &messages, opts, observer).await;
+    if let Ok(mut turns) = state.ai_turns.lock() {
+        turns.remove(&turn_id);
+    }
+    let result = result?;
+    Ok(IdeAskResult { reply: result.reply, tools: result.tools, aborted: result.aborted, content: session.text() })
+}
+
+#[tauri::command]
+fn ide_review(app: AppHandle, id: String, decision: ide::ReviewDecision) -> Result<String, String> {
+    ide::resolve_review(&app, &id, decision)
+}
+
+#[tauri::command]
+async fn ide_open_dialog(app: AppHandle) -> Result<Option<ide::OpenedFile>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_directory(settings::home_dir()).blocking_pick_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    match picked.and_then(|f| f.into_path().ok()) {
+        Some(p) => ide::read_file(&p.to_string_lossy()).map(Some),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn ide_read_file(path: String) -> Result<ide::OpenedFile, String> {
+    ide::read_file(&path)
+}
+
+#[tauri::command]
+fn ide_save_file(path: String, content: String) -> Result<(), String> {
+    ide::save_file(&path, &content)
+}
+
+#[tauri::command]
+async fn ide_save_dialog(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_directory(settings::home_dir()).set_file_name(name).blocking_save_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(picked.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+async fn ide_diagnostics(name: Option<String>, language: Option<String>, content: String, deep: Option<bool>) -> Result<ide::Diagnostics, String> {
+    tokio::task::spawn_blocking(move || ide::diagnostics(name.as_deref(), language.as_deref(), &content, deep.unwrap_or(false)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn ide_run(app: AppHandle, request: ide::RunRequest) -> Result<(), String> {
+    ide::run(app, request).await
+}
+
+#[tauri::command]
+fn ide_run_stop(run_id: String) -> bool {
+    ide::stop_run(&run_id)
+}
+
+/// The user changed code Hermes wrote before saving it: a strong hint about how they want it.
+#[tauri::command]
+fn ide_record_rewrite(app: AppHandle, name: String, language: Option<String>, proposed: String, user_version: String) {
+    ide::record_rewrite(&app, &name, language.as_deref(), &proposed, &user_version);
+}
+
+#[tauri::command]
+fn ide_language_for(name: String, content: Option<String>) -> String {
+    ide::language_for(&name, content.as_deref().unwrap_or(""))
 }
 
 // -------------------------------------------------------------
@@ -1530,6 +1829,7 @@ pub fn run() {
         }))
         .manage(AppState::default())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
             cron::start_cron_scheduler(handle.clone());
@@ -1626,7 +1926,27 @@ pub fn run() {
             open_capture_window,
             close_capture_window,
             open_link,
-            quit_app
+            quit_app,
+            attach_paths,
+            attach_bytes,
+            pick_files,
+            open_file,
+            stt_status,
+            stt_download_model,
+            coding_rules,
+            coding_rule_add,
+            coding_rule_remove,
+            ide_ask,
+            ide_review,
+            ide_open_dialog,
+            ide_read_file,
+            ide_save_file,
+            ide_save_dialog,
+            ide_diagnostics,
+            ide_run,
+            ide_run_stop,
+            ide_record_rewrite,
+            ide_language_for
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

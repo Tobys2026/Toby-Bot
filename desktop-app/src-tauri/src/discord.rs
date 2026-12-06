@@ -21,6 +21,9 @@ use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use tauri::{AppHandle, Emitter};
 
 const HISTORY_LIMIT: usize = 40;
+/// The window's start moves this many messages at a time rather than with every message, so
+/// Ollama can reuse its cached prompt instead of re-reading the whole conversation each time.
+const HISTORY_STEP: usize = 10;
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct DiscordStatus {
@@ -529,10 +532,12 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
     let model = crate::settings::get().model;
     let vision = agent::model_capabilities(&model).await.iter().any(|c| c == "vision");
 
-    // Voice messages and audio attachments are transcribed locally; images go to vision models.
+    // Voice messages and audio attachments are transcribed locally; images go to vision models
+    // (or through OCR); documents, code and other files become attachments the model can read.
     let mut user_text = text;
     let mut images = Vec::new();
     let mut heard = None;
+    let mut files: Vec<crate::attachments::AttachmentRef> = Vec::new();
     for att in &msg.attachments {
         let ct = att.content_type.clone().unwrap_or_default();
         let is_audio = ct.starts_with("audio/") || msg.flags.is_some_and(|f| f.contains(MessageFlags::IS_VOICE_MESSAGE));
@@ -558,12 +563,28 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
             if let Ok(bytes) = att.download().await {
                 images.push(base64::engine::general_purpose::STANDARD.encode(bytes));
             }
-        } else if ct.starts_with("image/") {
-            let _ = channel.say(&*http, "The current model can't see images. Switch with `/model gemma4`.").await;
+        } else if att.size <= 200_000_000 {
+            // Images without a vision model (read via OCR), documents, code, archives...
+            if let Ok(bytes) = att.download().await {
+                match crate::attachments::ingest_bytes(&att.filename, &bytes, Some(&ct), false, vision).await {
+                    Ok(a) => {
+                        images.extend(a.images.iter().cloned());
+                        files.push(a.to_ref());
+                    }
+                    Err(e) => {
+                        let _ = channel.say(&*http, format!("I couldn't read {}: {e}", att.filename)).await;
+                    }
+                }
+            }
+        } else {
+            let _ = channel.say(&*http, format!("{} is too large (200 MB max).", att.filename)).await;
         }
     }
-    if user_text.trim().is_empty() && images.is_empty() {
+    if user_text.trim().is_empty() && images.is_empty() && files.is_empty() {
         return Ok(());
+    }
+    if user_text.trim().is_empty() && !files.is_empty() {
+        user_text = "Here's a file.".into();
     }
     if user_text.trim().is_empty() {
         user_text = "What's in this image?".into();
@@ -571,8 +592,8 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
 
     let sid = session_id(channel);
     let mut history = crate::session::load_session(&sid).map(|s| s.messages).unwrap_or_default();
-    history.push(ChatMessage { role: "user".into(), content: user_text.clone(), tools: None });
-    let window_start = history.len().saturating_sub(HISTORY_LIMIT);
+    history.push(ChatMessage { role: "user".into(), content: user_text.clone(), tools: None, attachments: (!files.is_empty()).then_some(files) });
+    let window_start = history.len().saturating_sub(HISTORY_LIMIT) / HISTORY_STEP * HISTORY_STEP;
 
     crate::learning::pre_extract_immediate_facts(&app, &user_text);
 
@@ -589,6 +610,7 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
         tools_enabled: true,
         images,
         abort: rx,
+        ide: None,
     };
     let result = agent::run_turn(&app, &history[window_start..], opts, observer).await;
     if let Ok(mut m) = ABORTS.lock() {
@@ -623,6 +645,7 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
         role: "assistant".into(),
         content: result.reply.clone(),
         tools: (!result.tools.is_empty()).then_some(result.tools),
+        attachments: None,
     });
     let title = crate::session::load_session(&sid)
         .map(|s| s.title)
@@ -655,7 +678,7 @@ async fn handle_button(ctx: &Context, comp: &ComponentInteraction) {
         "always" => Decision::Always,
         _ => Decision::Deny,
     };
-    let delivered = agent::resolve_approval(id, decision);
+    let delivered = agent::resolve_approval(id, decision, None);
     let verdict = match (delivered, decision) {
         (false, _) => "Expired",
         (true, Decision::Deny) => "Denied",

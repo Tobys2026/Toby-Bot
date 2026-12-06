@@ -55,6 +55,10 @@ pub struct Settings {
     pub library_dir: String,
     pub embed_model: String,
     pub voice: String,
+    /// faster-whisper model for local speech-to-text (tiny, base, small, medium, large-v3).
+    pub stt_model: String,
+    /// Where create_document saves files.
+    pub documents_dir: String,
     /// Speak focus check-ins and briefings aloud.
     pub speak_alerts: bool,
     /// Closing the window hides it so Discord and schedules keep running.
@@ -75,6 +79,8 @@ impl Default for Settings {
             library_dir: home_dir().join("Documents/Hermes Library").to_string_lossy().to_string(),
             embed_model: "nomic-embed-text".to_string(),
             voice: "af_heart".to_string(),
+            stt_model: "small".to_string(),
+            documents_dir: home_dir().join("Documents/Hermes Output").to_string_lossy().to_string(),
             speak_alerts: true,
             run_in_background: false,
             discord: DiscordSettings::default(),

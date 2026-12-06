@@ -83,11 +83,13 @@ pub fn resolve_directory(directory: Option<String>) -> Result<PathBuf, String> {
     Ok(expanded)
 }
 
-/// Rules from MEMORY.md. These are written into the target project's AGENTS.md, which is
-/// often committed, so they never include facts from the personal profile (USER.md).
+/// Rules from MEMORY.md and the coding rules learned from feedback (CODING.md). These are
+/// written into the target project's AGENTS.md, which is often committed, so they never
+/// include facts from the personal profile (USER.md).
 pub fn collect_project_rules() -> Vec<String> {
     let mut rules: Vec<String> = Vec::new();
-    for f in crate::learning::parse_facts_from_markdown(&crate::learning::read_agent_memory()) {
+    let memory = crate::learning::parse_facts_from_markdown(&crate::learning::read_agent_memory());
+    for f in memory.into_iter().chain(crate::feedback::rules_for_dispatch()) {
         if !rules.contains(&f) {
             rules.push(f);
         }
@@ -335,7 +337,7 @@ fn git_diffstat(dir: &Path) -> Option<String> {
     if status.is_empty() {
         return Some("No uncommitted changes.".into());
     }
-    let stat = Command::new("git").args(["diff", "--stat"]).current_dir(dir).output().ok();
+    let stat = Command::new("git").args(["-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--stat"]).current_dir(dir).output().ok();
     let stat = stat.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     Some(crate::tools::truncate(format!("{status}\n{stat}").trim(), 1500))
 }

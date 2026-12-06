@@ -1,4 +1,4 @@
-//! Local document library: text/markdown/PDF files in one folder, chunked and embedded
+//! Local document library: text, markdown, PDF and office files in one folder, chunked and embedded
 //! with an Ollama embedding model. Falls back to keyword search without an index.
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,8 @@ static TEXT_CACHE: LazyLock<Mutex<HashMap<String, CachedChunks>>> = LazyLock::ne
 
 const CHUNK_CHARS: usize = 1200;
 const CHUNK_OVERLAP: usize = 200;
+/// Read through `attachments::document_text` (LibreOffice / calamine).
+const DOC_EXTS: &[&str] = &["docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "xlsx", "xls", "ods"];
 const TEXT_EXTS: &[&str] = &["md", "txt", "rst", "org", "csv", "json", "yaml", "yml", "toml", "html", "rs", "py", "js", "ts", "sh", "c", "cpp", "h", "go", "java"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,7 +101,7 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
             collect_files(&p, out, depth + 1);
         } else if let Some(ext) = p.extension().and_then(|x| x.to_str()) {
             let ext = ext.to_lowercase();
-            if ext == "pdf" || TEXT_EXTS.contains(&ext.as_str()) {
+            if ext == "pdf" || TEXT_EXTS.contains(&ext.as_str()) || DOC_EXTS.contains(&ext.as_str()) {
                 out.push(p);
             }
         }
@@ -108,9 +110,9 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 
 fn read_document(path: &Path) -> Option<String> {
     let ext = path.extension()?.to_str()?.to_lowercase();
-    if ext == "pdf" {
-        let out = std::process::Command::new("pdftotext").args(["-layout"]).arg(path).arg("-").output().ok()?;
-        return out.status.success().then(|| String::from_utf8_lossy(&out.stdout).to_string());
+    if ext == "pdf" || DOC_EXTS.contains(&ext.as_str()) {
+        // Scanned PDFs come back as OCR text.
+        return crate::attachments::document_text(path)?.ok();
     }
     let meta = std::fs::metadata(path).ok()?;
     if meta.len() > 2_000_000 {

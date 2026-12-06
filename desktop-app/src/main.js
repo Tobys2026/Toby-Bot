@@ -365,6 +365,18 @@ const RECOMMENDED_CATALOG = [
     desc: "High-reasoning architecture planner with integrated <|think|> chain-of-thought for complex refactoring.",
   },
   {
+    tag: "phi4-mini",
+    title: "Phi-4-mini (Microsoft)",
+    role: "Light Assistant",
+    roleClass: "fast-badge",
+    family: "Phi-4",
+    params: "3.8B",
+    quant: "Q4_K_M",
+    size: "2.5 GB",
+    vram: "~3 GB VRAM",
+    desc: "Microsoft's compact instruct model with native tool calling. Fast, low-VRAM option for quick agent tasks.",
+  },
+  {
     tag: "qwen2.5-coder:7b",
     title: "Qwen 2.5 Coder 7B",
     role: "Coding Specialist",
@@ -1281,6 +1293,7 @@ function switchView(view) {
     chat: "Chat",
     terminal: "Terminal",
     split: "Split",
+    code: "Code",
     intake: "Intake",
     dispatch: "Agents",
     cron: "Schedules",
@@ -1310,6 +1323,8 @@ function switchView(view) {
   if (view === "terminal" || view === "split") {
     setTimeout(fitTerminal, 60);
     setTimeout(fitTerminal, 250);
+  } else if (view === "code") {
+    window.hermesIde?.show();
   } else if (view === "cron") {
     renderCronView();
   } else if (view === "dispatch") {
@@ -1733,6 +1748,9 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
     if (extras.images && extras.images.length) {
       msgDiv.appendChild(renderImageThumbs(extras.images));
     }
+    if (extras.attachments && extras.attachments.length) {
+      msgDiv.appendChild(renderAttachmentChips(extras.attachments));
+    }
     if (extras.tools && extras.tools.length) {
       msgDiv.appendChild(renderToolSummary(extras.tools));
     }
@@ -1931,6 +1949,9 @@ async function regenerateSpecificAssistantTurn(assistantMsgDiv) {
   }
 
   if (matchedActiveIdx >= 0) {
+    // Re-send with the same files.
+    const att = activeMessages[matchedActiveIdx].attachments;
+    if (att && att.length) pendingAttachments = att.map((a) => ({ ...a }));
     activeMessages.splice(matchedActiveIdx);
   }
 
@@ -1953,10 +1974,15 @@ async function sendMessage(text) {
     showToastNotification("Hermes is still replying. Wait or press Stop first.");
     return;
   }
+  if (pendingAttachments.some((a) => a.processing)) {
+    showToastNotification("Still reading the attached files…");
+    return;
+  }
   const images = pendingImages.map((i) => i.data);
   const imageUrls = pendingImages.map((i) => i.url);
-  if (!text && images.length === 0) return;
-  if (!text) text = "What's in this image?";
+  const attachments = pendingAttachments.map(({ id, name, kind, summary }) => ({ id, name, kind, summary }));
+  if (!text && images.length === 0 && attachments.length === 0) return;
+  if (!text) text = attachments.length ? (attachments.length === 1 ? "Here's a file." : "Here are some files.") : "What's in this image?";
   clearAttachments();
   const turnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let finishTurn;
@@ -1973,8 +1999,8 @@ async function sendMessage(text) {
 
   const activeMessages = isIncognito ? volatileIncognitoMessages : messages;
 
-  appendMessage("user", text, false, { images: imageUrls });
-  activeMessages.push({ role: "user", content: text });
+  appendMessage("user", text, false, { images: imageUrls, attachments });
+  activeMessages.push(attachments.length ? { role: "user", content: text, attachments } : { role: "user", content: text });
 
   const placeholder = appendMessage("assistant", "", true);
   const viz = new SpectrumWaveVisualizer(placeholder.querySelector(".generation-canvas"), placeholder);
@@ -2082,7 +2108,7 @@ async function sendMessage(text) {
 
   try {
     const result = await invokeTauri("ask_ai", {
-      messages: activeMessages.map(({ role, content }) => ({ role, content })),
+      messages: activeMessages.map(({ role, content, attachments }) => (attachments ? { role, content, attachments } : { role, content })),
       model: chosenModel,
       incognito: isIncognito,
       images,
@@ -2182,6 +2208,8 @@ function renderToolRow(trace) {
       <span class="tool-dot"></span>
       <span class="tool-label${isCmd ? " mono" : ""}">${escapeHtml(trace.label || trace.name)}</span>
       ${trace.status === "denied" ? '<span class="tool-tag">skipped</span>' : ""}
+      ${trace.file && trace.name === "create_document" ? '<button type="button" class="tool-btn tool-open">Open</button>' : ""}
+      ${trace.file && ["apply_edits", "edit_file", "write_file"].includes(trace.name) ? '<button type="button" class="tool-btn tool-open-code">Open in Code</button>' : ""}
       ${trace.revert ? '<button type="button" class="tool-btn tool-revert">Revert</button>' : ""}
       ${trace.output ? '<span class="tool-chevron"></span>' : ""}
     </div>
@@ -2197,6 +2225,13 @@ function renderToolRow(trace) {
       row.classList.toggle("open", !out.hidden);
     });
   }
+  row.querySelector(".tool-open")?.addEventListener("click", () => {
+    invokeTauri("open_file", { path: trace.file }).catch((e) => showToastNotification(String(e)));
+  });
+  row.querySelector(".tool-open-code")?.addEventListener("click", () => {
+    switchView("code");
+    window.hermesIde?.openPath(trace.file);
+  });
   const revertBtn = row.querySelector(".tool-revert");
   if (revertBtn) {
     revertBtn.addEventListener("click", async () => {
@@ -2242,12 +2277,14 @@ function renderDiffInto(pre, text) {
 }
 
 function renderApprovalCard(req) {
+  const isEdit = ["write_file", "edit_file", "apply_edits"].includes(req.tool);
   const card = document.createElement("div");
   card.className = "approval-card";
   card.innerHTML = `
     <div class="approval-title">${escapeHtml(req.title)}</div>
     <pre class="approval-detail"></pre>
     ${req.warning ? `<div class="approval-warn">${escapeHtml(req.warning)}</div>` : ""}
+    ${isEdit ? '<input type="text" class="approval-reason" placeholder="If you deny it: why? (optional — Hermes learns from this)" />' : ""}
     <div class="approval-actions">
       <button type="button" class="btn btn-sm btn-primary" data-d="approve">Approve</button>
       ${req.can_always ? '<button type="button" class="btn btn-sm btn-ghost" data-d="always">Always allow</button>' : ""}
@@ -2255,13 +2292,14 @@ function renderApprovalCard(req) {
     </div>
   `;
   const pre = card.querySelector(".approval-detail");
-  if (req.tool === "write_file" || req.tool === "edit_file") renderDiffInto(pre, req.detail);
+  if (isEdit) renderDiffInto(pre, req.detail);
   else pre.textContent = req.detail;
   card.querySelectorAll("[data-d]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       card.querySelectorAll("button").forEach((b) => (b.disabled = true));
       const decision = btn.dataset.d;
-      const ok = await invokeTauri("resolve_approval", { id: req.id, decision }).catch(() => false);
+      const reason = decision === "deny" ? card.querySelector(".approval-reason")?.value.trim() || null : null;
+      const ok = await invokeTauri("resolve_approval", { id: req.id, decision, reason }).catch(() => false);
       const verdict = !ok ? "Expired" : decision === "deny" ? "Denied" : "Approved";
       card.querySelector(".approval-actions").innerHTML = `<span class="approval-verdict">${verdict}</span>`;
       setTimeout(() => card.remove(), 900);
@@ -2271,7 +2309,81 @@ function renderApprovalCard(req) {
 }
 
 let pendingImages = [];
+let pendingAttachments = [];
 let visionCache = {};
+
+const KIND_ICON = {
+  audio: "♪", video: "▶", pdf: "PDF", document: "DOC", presentation: "PPT", spreadsheet: "XLS", code: "</>", text: "TXT", archive: "ZIP", image: "IMG", other: "FILE",
+};
+
+function renderAttachmentChips(list) {
+  const strip = document.createElement("div");
+  strip.className = "msg-attachments";
+  list.forEach((a) => {
+    const chip = document.createElement("div");
+    chip.className = "file-chip";
+    chip.title = a.summary ? `${a.name} · ${a.summary}` : a.name;
+    chip.innerHTML = `<span class="file-chip-kind"></span><span class="file-chip-name"></span><span class="file-chip-meta"></span>`;
+    chip.querySelector(".file-chip-kind").textContent = KIND_ICON[a.kind] || "FILE";
+    chip.querySelector(".file-chip-name").textContent = a.name;
+    chip.querySelector(".file-chip-meta").textContent = a.summary || "";
+    strip.appendChild(chip);
+  });
+  return strip;
+}
+
+function acceptAttachment(a) {
+  if (a.images && a.images.length) {
+    a.images.slice(0, 4).forEach((data) => pendingImages.push({ url: `data:image/jpeg;base64,${data}`, data }));
+  }
+  // An image a vision model will look at needs no text chip.
+  if (a.kind === "image" && a.images && a.images.length && !a.text_path) return;
+  pendingAttachments.push({ id: a.id, name: a.name, kind: a.kind, summary: a.summary, note: a.note });
+  if (a.note) showToastNotification(`${a.name}: ${a.note}`);
+}
+
+/// Files from disk (picker, drag-and-drop).
+async function attachPaths(paths) {
+  if (!paths || !paths.length) return;
+  const vision = await modelHasVision(currentActiveModel);
+  const placeholders = paths.map((p) => ({ processing: true, name: p.split("/").pop(), kind: "other" }));
+  pendingAttachments.push(...placeholders);
+  renderAttachStrip();
+  try {
+    const results = await invokeTauri("attach_paths", { paths, incognito: isIncognito, vision });
+    pendingAttachments = pendingAttachments.filter((a) => !placeholders.includes(a));
+    (results || []).forEach((r) => (r.attachment ? acceptAttachment(r.attachment) : showToastNotification(`${r.name}: ${r.error}`)));
+  } catch (e) {
+    pendingAttachments = pendingAttachments.filter((a) => !placeholders.includes(a));
+    showToastNotification(String(e));
+  }
+  renderAttachStrip();
+  chatInput.focus();
+}
+
+/// A pasted or picked file without a path: sent as bytes.
+async function attachFileObject(file) {
+  const placeholder = { processing: true, name: file.name || "pasted file", kind: "other" };
+  pendingAttachments.push(placeholder);
+  renderAttachStrip();
+  try {
+    if (file.size > 200 * 1024 * 1024) throw new Error("Files over 200 MB: use the attach button so they're read from disk.");
+    const data = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(",")[1] || "");
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(file);
+    });
+    const vision = await modelHasVision(currentActiveModel);
+    const a = await invokeTauri("attach_bytes", { name: file.name || "pasted", data, mime: file.type || null, incognito: isIncognito, vision });
+    pendingAttachments = pendingAttachments.filter((x) => x !== placeholder);
+    acceptAttachment(a);
+  } catch (e) {
+    pendingAttachments = pendingAttachments.filter((x) => x !== placeholder);
+    showToastNotification(`${file.name || "File"}: ${e.message || e}`);
+  }
+  renderAttachStrip();
+}
 
 async function modelHasVision(model) {
   if (!(model in visionCache)) {
@@ -2317,16 +2429,18 @@ function fileToJpeg(file) {
 }
 
 async function addAttachments(files) {
-  const imgs = Array.from(files).filter((f) => f.type.startsWith("image/"));
-  if (!imgs.length) return;
-  if (!(await modelHasVision(currentActiveModel))) {
-    showToastNotification("This model can't see images. Switch to Gemma 4.");
-    return;
-  }
-  for (const f of imgs.slice(0, 4)) {
-    try {
-      pendingImages.push(await fileToJpeg(f));
-    } catch (e) {}
+  const all = Array.from(files);
+  const vision = await modelHasVision(currentActiveModel);
+  // Images for a vision model are scaled here; everything else (and images for models that
+  // can't see, which get OCR) goes through the backend.
+  for (const f of all.slice(0, 10)) {
+    if (f.type.startsWith("image/") && vision && pendingImages.length < 4) {
+      try {
+        pendingImages.push(await fileToJpeg(f));
+      } catch (e) {}
+    } else {
+      await attachFileObject(f);
+    }
   }
   renderAttachStrip();
   chatInput.focus();
@@ -2336,7 +2450,21 @@ function renderAttachStrip() {
   const strip = document.getElementById("attach-strip");
   if (!strip) return;
   strip.innerHTML = "";
-  strip.hidden = pendingImages.length === 0;
+  strip.hidden = pendingImages.length === 0 && pendingAttachments.length === 0;
+  pendingAttachments.forEach((a, i) => {
+    const chip = document.createElement("div");
+    chip.className = `file-chip removable${a.processing ? " processing" : ""}`;
+    chip.title = a.note || a.summary || a.name;
+    chip.innerHTML = `<span class="file-chip-kind"></span><span class="file-chip-name"></span><span class="file-chip-meta"></span><button type="button" title="Remove">✕</button>`;
+    chip.querySelector(".file-chip-kind").textContent = a.processing ? "…" : KIND_ICON[a.kind] || "FILE";
+    chip.querySelector(".file-chip-name").textContent = a.name;
+    chip.querySelector(".file-chip-meta").textContent = a.processing ? "Reading…" : a.summary || "";
+    chip.querySelector("button").addEventListener("click", () => {
+      pendingAttachments.splice(i, 1);
+      renderAttachStrip();
+    });
+    strip.appendChild(chip);
+  });
   pendingImages.forEach((img, i) => {
     const chip = document.createElement("div");
     chip.className = "attach-chip";
@@ -2347,11 +2475,12 @@ function renderAttachStrip() {
     });
     strip.appendChild(chip);
   });
-  chatInput.required = pendingImages.length === 0;
+  chatInput.required = pendingImages.length === 0 && pendingAttachments.length === 0;
 }
 
 function clearAttachments() {
   pendingImages = [];
+  pendingAttachments = [];
   renderAttachStrip();
 }
 
@@ -2359,15 +2488,35 @@ function initAttachments() {
   const btn = document.getElementById("attach-btn");
   const input = document.getElementById("attach-input");
   if (btn && input) {
-    btn.addEventListener("click", () => input.click());
+    // The native picker gives real paths, so big audio/video is read in place.
+    btn.addEventListener("click", async () => {
+      if (!window.__TAURI__) return input.click();
+      const paths = await invokeTauri("pick_files").catch(() => null);
+      if (paths && paths.length) attachPaths(paths);
+    });
     input.addEventListener("change", () => {
       addAttachments(input.files);
       input.value = "";
     });
   }
+  // Files dropped on the window: open them in the editor on the Code view, attach them elsewhere.
+  const ev = window.__TAURI__?.event;
+  if (ev) {
+    ev.listen("tauri://drag-drop", (e) => {
+      const paths = e.payload?.paths || [];
+      document.getElementById("chat-panel")?.classList.remove("drag-over");
+      if (!paths.length) return;
+      if (isVisibleView("code")) window.hermesIde?.openPaths(paths);
+      else attachPaths(paths);
+    });
+    ev.listen("tauri://drag-enter", () => {
+      if (!isVisibleView("code")) document.getElementById("chat-panel")?.classList.add("drag-over");
+    });
+    ev.listen("tauri://drag-leave", () => document.getElementById("chat-panel")?.classList.remove("drag-over"));
+  }
   chatInput.addEventListener("paste", (e) => {
     const files = Array.from(e.clipboardData?.items || [])
-      .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+      .filter((it) => it.kind === "file")
       .map((it) => it.getAsFile())
       .filter(Boolean);
     if (files.length) {
@@ -2378,7 +2527,7 @@ function initAttachments() {
   const panel = document.getElementById("chat-panel");
   if (panel) {
     panel.addEventListener("dragover", (e) => {
-      if (Array.from(e.dataTransfer?.items || []).some((i) => i.type.startsWith("image/"))) {
+      if (Array.from(e.dataTransfer?.items || []).some((i) => i.kind === "file")) {
         e.preventDefault();
         panel.classList.add("drag-over");
       }
@@ -3007,12 +3156,13 @@ async function refreshContextBadge() {
   }
 }
 
-function showLearningToast(fact, target = "memory") {
+function showLearningToast(fact, target = "memory", category = "") {
   if (!learningToast || !toastFactText) return;
-  lastLearnedItem = { fact, target };
+  lastLearnedItem = { fact, target, category };
   const titleEl = document.getElementById("toast-title");
   if (titleEl) {
-    titleEl.textContent = target === 'memory' ? 'Learned a rule' : 'Learned about you';
+    titleEl.textContent =
+      target === "coding" ? `Learned a coding rule${category && category !== "general" ? ` (${category})` : ""}` : target === "memory" ? "Learned a rule" : "Learned about you";
   }
   const undoBtn = document.getElementById("toast-undo-btn");
   if (undoBtn) undoBtn.style.display = "";
@@ -3031,6 +3181,14 @@ if (toastUndoBtn) {
   toastUndoBtn.addEventListener("click", async () => {
     if (!lastLearnedItem) return;
     try {
+      if (lastLearnedItem.target === "coding") {
+        await invokeTauri("coding_rule_remove", { section: lastLearnedItem.category || "general", rule: lastLearnedItem.fact });
+        showToastNotification(`Undone: removed "${lastLearnedItem.fact}"`);
+        if (learningToast) learningToast.style.display = "none";
+        lastLearnedItem = null;
+        renderCodingRules();
+        return;
+      }
       await invokeTauri("delete_personal_fact", { index: 0, target: lastLearnedItem.target, fact: lastLearnedItem.fact });
       showToastNotification(`Undone: Removed "${lastLearnedItem.fact}"`);
       if (learningToast) learningToast.style.display = "none";
@@ -3315,7 +3473,8 @@ function initContextEventListeners() {
       const fact = e.payload?.fact;
       const target = e.payload?.target || "memory";
       if (fact) {
-        showLearningToast(fact, target);
+        showLearningToast(fact, target, e.payload?.category || "");
+        if (target === "coding") renderCodingRules();
         refreshContextBadge();
         if (contextModal && contextModal.style.display === "flex") {
           openContextModal();
@@ -3851,7 +4010,72 @@ function initContextPageSubtabs() {
       } else if (tabName === "soul-directives") {
         const pane = document.getElementById("pane-page-soul-directives");
         if (pane) pane.style.display = "flex";
+      } else if (tabName === "coding-rules") {
+        const pane = document.getElementById("pane-page-coding-rules");
+        if (pane) pane.style.display = "flex";
+        renderCodingRules();
       }
+    });
+  });
+
+  const addBtn = document.getElementById("add-coding-rule-btn");
+  const input = document.getElementById("new-coding-rule-input");
+  const section = document.getElementById("new-coding-rule-section");
+  const add = async () => {
+    const rule = input.value.trim();
+    if (!rule) return;
+    try {
+      const added = await invokeTauri("coding_rule_add", { section: section.value, rule });
+      input.value = "";
+      if (!added) showToastNotification("A rule like that already exists.");
+      renderCodingRules();
+    } catch (e) {
+      showToastNotification(String(e));
+    }
+  };
+  addBtn?.addEventListener("click", add);
+  input?.addEventListener("keydown", (e) => e.key === "Enter" && add());
+  window.__TAURI__?.event?.listen("coding-rules-updated", () => renderCodingRules());
+  renderCodingRules();
+}
+
+async function renderCodingRules() {
+  const list = document.getElementById("coding-rules-list");
+  const count = document.getElementById("coding-rules-tab-count");
+  const stats = document.getElementById("coding-stats");
+  if (!list) return;
+  const data = await invokeTauri("coding_rules").catch(() => null);
+  if (!data) return;
+  const total = data.sections.reduce((n, s) => n + s.rules.length, 0);
+  if (count) count.textContent = total;
+  const st = data.stats;
+  const reviewed = st.accepted + st.rejected;
+  if (stats) {
+    stats.textContent = reviewed
+      ? `${st.accepted} of ${reviewed} proposed changes accepted (${Math.round((100 * st.accepted) / reviewed)}%) · ${st.rejected} rejected · ${st.rewritten} rewritten · ${st.reverted} reverted`
+      : "No feedback yet. Review changes in the Code view, or deny or revert edits in chat, and Hermes will learn from it.";
+  }
+  list.innerHTML = "";
+  if (!total) {
+    list.innerHTML = `<div class="empty-facts-notice">No coding rules yet.</div>`;
+    return;
+  }
+  data.sections.forEach((sec) => {
+    if (!sec.rules.length) return;
+    const head = document.createElement("div");
+    head.className = "coding-section-head";
+    head.textContent = sec.section === "general" ? "All languages" : sec.section;
+    list.appendChild(head);
+    sec.rules.forEach((rule) => {
+      const card = document.createElement("div");
+      card.className = "fact-card";
+      card.innerHTML = `<div class="fact-content-wrap"><span class="fact-bullet">•</span><span class="fact-text"></span></div><button class="fact-delete-btn" title="Delete this rule">✕</button>`;
+      card.querySelector(".fact-text").textContent = rule;
+      card.querySelector(".fact-delete-btn").addEventListener("click", async () => {
+        await invokeTauri("coding_rule_remove", { section: sec.section, rule }).catch((e) => showToastNotification(String(e)));
+        renderCodingRules();
+      });
+      list.appendChild(card);
     });
   });
 }
@@ -3870,6 +4094,7 @@ function initCommandPalette() {
     { id: "chat", title: "Chat", sub: "Flagship conversation, Kokoro TTS, faster-whisper STT", category: "Workspaces", icon: "💬", kbd: "Alt+1", run: () => switchView("chat") },
     { id: "terminal", title: "Terminal", sub: "Interactive bash session with quick actions", category: "Workspaces", icon: "💻", kbd: "Alt+2", run: () => switchView("terminal") },
     { id: "split", title: "Split view", sub: "Side-by-side Chat and Terminal for multitasking", category: "Workspaces", icon: "🔲", kbd: "Alt+3", run: () => switchView("split") },
+    { id: "code", title: "Code", sub: "Editor with an assistant that fixes code through changes you review", category: "Workspaces", icon: "", kbd: "Alt+E", run: () => switchView("code") },
     { id: "intake", title: "Intake", sub: "5-stage autonomous orchestrator: Brainstorm → Verify", category: "Workspaces", icon: "🚀", kbd: "Alt+4", run: () => switchView("intake") },
     { id: "dispatch", title: "Agents", sub: "Claude Code & Antigravity task delegation with rule injection", category: "Workspaces", icon: "⚡", kbd: "Alt+5", run: () => switchView("dispatch") },
     { id: "cron", title: "Schedules", sub: "Background cron automation & webhook alerts", category: "Workspaces", icon: "⏱️", kbd: "Alt+6", run: () => switchView("cron") },
@@ -3999,6 +4224,8 @@ function initCommandPalette() {
   window.addEventListener("keydown", (e) => {
     // The terminal owns its keys: Ctrl+K kills to end of line, Alt+B moves back a word, etc.
     if (e.target instanceof Element && e.target.closest(".xterm")) return;
+    // So does the code editor (Ctrl+K starts its chords).
+    if (e.target instanceof Element && e.target.closest(".monaco-editor") && (e.ctrlKey || e.metaKey)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (modal && modal.style.display === "flex") {
@@ -4034,6 +4261,7 @@ function initCommandPalette() {
       else if (e.key === "8") { e.preventDefault(); switchView("models"); }
       else if (e.key === "9") { e.preventDefault(); switchView("sessions"); }
       else if (e.key === "0") { e.preventDefault(); switchView("tasks"); }
+      else if (e.key.toLowerCase() === "e") { e.preventDefault(); switchView("code"); }
       else if (e.key.toLowerCase() === "b") {
         e.preventDefault();
         const sidebar = document.getElementById("app-sidebar");
@@ -4615,6 +4843,42 @@ function initAgentEvents() {
   invokeTauri("discord_status").then(updateDiscordIndicators).catch(() => {});
 }
 
+function initSttControls() {
+  const btn = document.getElementById("stt-download-btn");
+  const status = document.getElementById("stt-download-status");
+  const refresh = async () => {
+    const st = await invokeTauri("stt_status").catch(() => null);
+    if (status && st) status.textContent = st.available ? `Using "${st.model}". Other sizes download once.` : "Local speech-to-text isn't installed.";
+  };
+  btn?.addEventListener("click", async () => {
+    btn.disabled = true;
+    if (status) status.textContent = "Downloading… (this is the only time speech-to-text goes online)";
+    try {
+      const msg = await invokeTauri("stt_download_model");
+      if (status) status.textContent = msg;
+    } catch (e) {
+      if (status) status.textContent = String(e);
+    }
+    btn.disabled = false;
+  });
+  document.querySelector('[data-setting="stt_model"]')?.addEventListener("change", () => setTimeout(refresh, 300));
+  refresh();
+}
+
+// Helpers the Code view (ide.js) uses.
+window.hermesApp = {
+  invokeTauri,
+  showToastNotification,
+  escapeHtml,
+  renderFormattedContent,
+  renderToolRow,
+  renderToolSummary,
+  renderApprovalCard,
+  switchView,
+  getModel: () => currentActiveModel || modelSelect.value,
+  isIncognito: () => isIncognito,
+};
+
 // Initialize on page load
 loadModels();
 loadVoices();
@@ -4634,6 +4898,7 @@ initTasksView();
 initPrefsView();
 initFocus();
 initAgentEvents();
+initSttControls();
 refreshContextBadge();
 refreshSessionsBadge();
 refreshTasksBadge();

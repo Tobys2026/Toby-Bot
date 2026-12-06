@@ -8,6 +8,9 @@ pub struct ChatMessage {
     /// Tool calls made while producing this (assistant) message, for display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<crate::agent::ToolTrace>>,
+    /// Files attached to this (user) message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<crate::attachments::AttachmentRef>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
