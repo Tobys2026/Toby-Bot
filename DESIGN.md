@@ -7,6 +7,34 @@ raw voice/context private, dispatches heavy coding work out to Claude Code
 and Google Antigravity, notifies over Discord/email, and gets better over
 time by writing down corrections as rules instead of repeating mistakes.
 
+## Status (2026-12-06)
+
+The build diverged from the original plan: the app is a self-contained Tauri
+app with its own agent loop (`agent.rs`) that talks to Ollama directly with
+native tool calling. It does **not** use Hermes Agent or its TUI gateway, so
+the "Orchestrator", "Custom UI" and "Notifications" rows in the table below
+describe the original plan, not what exists. Naming: the product is Toby Bot,
+but code, data paths (`~/.hermes/`) and the README still say "Hermes". Renaming
+the paths would orphan existing user data, so it needs a migration; deferred.
+
+Local models (`models.yaml`): `gemma4:e4b` (fast), `gemma4:26b` (reasoning),
+`phi4-mini` (light). Hermes 4 14B is no longer the always-on model.
+
+| Phase | State | Evidence / what is missing |
+|---|---|---|
+| 0 Foundation | Done, changed | Ollama chat via own agent loop, not Hermes |
+| 1 Notifications | Partial | `discord.rs`, `cron.rs`, `notify.rs` exist; email not implemented |
+| 2 Voice, local | Built, unverified | faster-whisper STT and Kokoro TTS are local. The `nethogs` traffic audit (`run_monitored_exchange.sh`) has no recorded result, and the script has stale paths |
+| 3 Dispatch to Claude Code | Built | `dispatch.rs`, stream-json parsing |
+| 4 Dispatch to Antigravity | Built, unverified | `agy` path exists; rate limits and output normalisation not confirmed |
+| 5 Preference learning | Built | `learning.rs` plus `feedback.rs` for coding rules |
+| 6 Custom UI | Built | Tauri app with chat, Code view, memory, settings; reads and writes |
+| 7 Dashboard | Not started | No dashboard view in `index.html` or `main.js`; the Agents tab shows dispatches only |
+| 8 Project Intake Pipeline | Partial, unverified | "New project" view with the five stages and `/intake` command exist; not run end-to-end on a real project |
+
+Tests: `cargo test --lib` passes (37 passed, 6 ignored needing live model or
+LibreOffice).
+
 ## Hardware
 
 - Ryzen 9 7950X, RTX 5070 (12GB VRAM, GDDR7), 64GB DDR5, Linux
