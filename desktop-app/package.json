@@ -4,12 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "vendor": "node scripts/vendor-monaco.mjs",
+    "postinstall": "node scripts/vendor-monaco.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
   },
   "dependencies": {
+    "monaco-editor": "0.57.0",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0"
   }
