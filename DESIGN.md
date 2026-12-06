@@ -91,6 +91,34 @@ Each phase must be verified working before the next starts.
    Check: run it on a small, real project idea end-to-end before trusting
    it on anything you actually care about.
 
+## Files, documents and the Code view
+
+- **Attachments** (`attachments.rs`): anything dropped, pasted or picked in chat (or sent on
+  Discord) is stored under `~/.hermes/attachments/<id>/` (RAM in incognito) and turned into text:
+  audio/video are transcribed locally (faster-whisper, plus still frames for vision models),
+  PDFs are read with poppler and OCR'd with Tesseract when scanned, office files and slides go
+  through headless LibreOffice, spreadsheets through calamine, zips are listed and their text
+  files extracted. Only the newest message's attachments are expanded into the prompt; older
+  ones become a pointer the model can `read_file`.
+- **Documents out** (`documents.rs`, `create_document` tool): Markdown -> HTML -> LibreOffice for
+  docx/pdf/odt/rtf, Markdown slides -> flat ODP -> pptx/odp, native xlsx via rust_xlsxwriter.
+  Files land in `~/Documents/Hermes Output` and never overwrite anything.
+- **Edit engine** (`code.rs`): every change to an existing file is a set of targeted edits
+  (exact text, whitespace-tolerant match, or line range), applied all-or-nothing, refused when
+  ambiguous, outside the selection, deleting far more than it adds, or introducing syntax
+  errors (tree-sitter plus the language's own checker). `write_file` will not replace a file
+  that has content unless asked to replace it entirely, which always needs approval.
+- **Code view** (`ide.rs`, `src/ide.js`): Monaco editor with an assistant that locates code
+  with outline/read_symbol/find tools and proposes edits; the user accepts or rejects each
+  change (with an optional reason) in a diff view. Small models that answer with a code block
+  instead of a tool call still get reviewable, targeted edits (`edits_from_reply`).
+- **Learning from coding feedback** (`feedback.rs`): accepted/rejected changes, reasons,
+  later rewrites of Hermes's code, reverts and typed corrections are logged to
+  `~/.hermes/coding_feedback.jsonl`, distilled into per-language rules in
+  `~/.hermes/memories/CODING.md` (reasons immediately, reasonless patterns in batches), and
+  injected into every coding prompt with the latest corrections as examples, plus AGENTS.md
+  for dispatched agents. Rules are visible and editable under Memory > Coding.
+
 ## Key decisions already made
 
 - TUI gateway JSON-RPC over ACP for the custom UI

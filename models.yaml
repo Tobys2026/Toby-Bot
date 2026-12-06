@@ -13,3 +13,10 @@ models:
     base_url: http://localhost:11434/v1
     temperature: 0.7
     system_prompt_suffix: "<|think|>"
+
+  # Lightweight Microsoft Phi-4-mini (3.8B) for quick, low-VRAM tasks
+  light:
+    provider: ollama
+    name: phi4-mini
+    base_url: http://localhost:11434/v1
+    temperature: 0.3
