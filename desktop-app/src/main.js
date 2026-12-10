@@ -70,22 +70,14 @@ async function invokeTauri(cmd, args = {}) {
         quantization: "Q4_K_M",
         family: "gemma4",
       },
-      {
-        name: "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M",
-        display_name: "Hermes 4 14B (Q4_K_M) [Default]",
-        size: 9001755626,
-        parameter_size: "14.8B",
-        quantization: "Q4_K_M",
-        family: "qwen3",
-      },
     ];
   }
   if (cmd === "check_ollama_status") {
     return {
       is_online: true,
       version: "0.34.4",
-      installed_count: 3,
-      total_size_bytes: 37214254857,
+      installed_count: 2,
+      total_size_bytes: 28212499231,
       error: null,
     };
   }
@@ -111,7 +103,7 @@ async function invokeTauri(cmd, args = {}) {
     return {
       user_profile: "# User profile",
       agent_memory: "# Memory",
-      soul_directives: "Hermes",
+      soul_directives: "Toby Bot",
       user_facts: ["Linux RTX 5070 workstation"],
       memory_facts: ["Ollama port 11434"],
       updated_at: new Date().toISOString(),
@@ -321,7 +313,7 @@ class SpectrumWaveVisualizer {
 // -------------------------------------------------------------
 let installedModels = [];
 let hiddenModels = JSON.parse(localStorage.getItem("hermes_hidden_models") || "[]");
-let currentActiveModel = localStorage.getItem("hermes_selected_model") || "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M";
+let currentActiveModel = localStorage.getItem("hermes_selected_model") || "gemma4:e4b";
 let activePullModel = null;
 let currentInstalledFilter = "all";
 let installedSearchQuery = "";
@@ -329,22 +321,10 @@ let uninstallTargetModel = null;
 
 const RECOMMENDED_CATALOG = [
   {
-    tag: "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M",
-    title: "Hermes 4 14B (Q4_K_M)",
-    role: "Flagship Agent Persona",
-    roleClass: "default-badge",
-    family: "Qwen3 / Hermes",
-    params: "14.8B",
-    quant: "Q4_K_M",
-    size: "9.0 GB",
-    vram: "~9.2 GB VRAM (RTX 5070 Native)",
-    desc: "Default primary assistant. Comprehensive domain intellect, deep strategic reasoning, memory persistence, and tool execution.",
-  },
-  {
     tag: "gemma4:e4b",
     title: "Gemma 4 e4b",
-    role: "Fast Executor",
-    roleClass: "fast-badge",
+    role: "Default",
+    roleClass: "default-badge",
     family: "Gemma 4",
     params: "8.0B",
     quant: "Q4_K_M",
@@ -377,18 +357,6 @@ const RECOMMENDED_CATALOG = [
     desc: "Microsoft's compact instruct model with native tool calling. Fast, low-VRAM option for quick agent tasks.",
   },
   {
-    tag: "qwen2.5-coder:7b",
-    title: "Qwen 2.5 Coder 7B",
-    role: "Coding Specialist",
-    roleClass: "fast-badge",
-    family: "Qwen 2.5",
-    params: "7.6B",
-    quant: "Q4_K_M",
-    size: "4.7 GB",
-    vram: "~5.5 GB VRAM",
-    desc: "Industry-standard coding model. Specialized in multi-file refactoring, debugging, and terminal automation.",
-  },
-  {
     tag: "llama3.2:3b",
     title: "Llama 3.2 3B",
     role: "Ultra-Lightweight",
@@ -399,18 +367,6 @@ const RECOMMENDED_CATALOG = [
     size: "2.0 GB",
     vram: "~2.8 GB VRAM",
     desc: "Instant latency subagent model. Perfect for quick classifications, summaries, and low-footprint background tasks.",
-  },
-  {
-    tag: "deepseek-r1:8b",
-    title: "DeepSeek R1 8B (Distill)",
-    role: "Reasoning & Math",
-    roleClass: "reasoning-badge",
-    family: "Qwen / DeepSeek",
-    params: "8.0B",
-    quant: "Q4_K_M",
-    size: "4.9 GB",
-    vram: "~5.7 GB VRAM",
-    desc: "Deep reasoning distilled model with step-by-step mathematical reasoning and verifiable logic verification.",
   },
   {
     tag: "phi3.5:3.8b",
@@ -562,7 +518,7 @@ function syncActiveModel() {
 }
 
 function updateModelDisplay() {
-  const selectedText = modelSelect.options[modelSelect.selectedIndex]?.text || "Hermes 4 14B";
+  const selectedText = modelSelect.options[modelSelect.selectedIndex]?.text || "Gemma 4 e4b";
   const shortName = selectedText.split(" (")[0].replace(" [Hidden]", "");
   if (terminalModelBadge) {
     terminalModelBadge.textContent = `Model: ${shortName}`;
@@ -634,7 +590,7 @@ function displayChatModelPicker() {
 
   const senderDiv = document.createElement("div");
   senderDiv.className = "message-sender";
-  senderDiv.textContent = "Hermes";
+  senderDiv.textContent = "Toby Bot";
   msgDiv.appendChild(senderDiv);
 
   const contentDiv = document.createElement("div");
@@ -1273,6 +1229,18 @@ async function speak(text) {
 // -------------------------------------------------------------
 // 3. Navigation Workspaces & View Manager
 // -------------------------------------------------------------
+const VIEW_SECTION = { sessions: "chat", terminal: "code", split: "code", intake: "dispatch", models: "settings" };
+const SECTION_TITLES = { chat: "Chat", code: "Code", tasks: "Tasks", dispatch: "Agents", cron: "Schedules", context: "Memory", settings: "Settings" };
+let currentView = "chat";
+// The editor needs the width, so the sidebar shrinks to icons there unless reopened.
+let sidebarOpenInEditor = false;
+
+function applySidebarState() {
+  const saved = localStorage.getItem("hermes_sidebar_collapsed") === "true";
+  const collapsed = currentView === "code" ? !sidebarOpenInEditor : saved;
+  document.getElementById("app-sidebar")?.classList.toggle("collapsed", collapsed);
+}
+
 function switchView(view) {
   if (!view) view = "chat";
   
@@ -1280,33 +1248,25 @@ function switchView(view) {
   if (view === "discord" || view === "prefs") view = "settings";
   if (view === "agents" || view === "subagent" || view === "subagents") view = "dispatch";
 
-  const tabs = document.querySelectorAll(".nav-tab");
-  tabs.forEach((tab) => {
-    if (tab.dataset.view === view) {
-      tab.classList.add("active");
-    } else {
-      tab.classList.remove("active");
-    }
+  // Some views are sub-tabs of a sidebar entry.
+  const section = VIEW_SECTION[view] || view;
+  document.querySelectorAll(".nav-tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.view === section);
   });
-
-  const titles = {
-    chat: "Chat",
-    terminal: "Terminal",
-    split: "Split",
-    code: "Code",
-    intake: "Intake",
-    dispatch: "Agents",
-    cron: "Schedules",
-    context: "Memory",
-    models: "Models",
-    sessions: "History",
-    tasks: "Tasks",
-    settings: "Settings"
-  };
+  document.querySelectorAll("#view-subnav .segmented").forEach((group) => {
+    group.hidden = group.dataset.group !== section;
+  });
+  document.querySelectorAll("#view-subnav [data-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === view);
+  });
+  const subnav = document.getElementById("view-subnav");
+  if (subnav) subnav.hidden = !subnav.querySelector(".segmented:not([hidden])");
+  currentView = view;
+  applySidebarState();
 
   const titleEl = document.getElementById("current-view-title");
-  if (titleEl && titles[view]) {
-    titleEl.textContent = titles[view];
+  if (titleEl && SECTION_TITLES[section]) {
+    titleEl.textContent = SECTION_TITLES[section];
   }
 
   // Clear any conflicting inline styles on panel sections
@@ -1340,6 +1300,8 @@ function switchView(view) {
     renderSettingsView();
   } else if (view === "sessions") {
     renderSessionsView();
+  } else if (view === "chat") {
+    window.tobyHome?.render();
   }
 }
 
@@ -1361,16 +1323,22 @@ function setupNavigation() {
     });
   });
 
+  document.querySelectorAll("#view-subnav [data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
   // Sidebar toggle button (collapsible activity rail)
   const sidebar = document.getElementById("app-sidebar");
   const sidebarToggleBtn = document.getElementById("sidebar-toggle-btn");
   if (sidebar && sidebarToggleBtn) {
-    const isCollapsed = localStorage.getItem("hermes_sidebar_collapsed") === "true";
-    if (isCollapsed) sidebar.classList.add("collapsed");
-
     sidebarToggleBtn.addEventListener("click", () => {
-      sidebar.classList.toggle("collapsed");
-      localStorage.setItem("hermes_sidebar_collapsed", sidebar.classList.contains("collapsed"));
+      if (currentView === "code") {
+        sidebarOpenInEditor = !sidebarOpenInEditor;
+      } else {
+        const collapsed = !sidebar.classList.contains("collapsed");
+        localStorage.setItem("hermes_sidebar_collapsed", collapsed);
+      }
+      applySidebarState();
       setTimeout(fitTerminal, 200);
     });
   }
@@ -1558,7 +1526,7 @@ function fitTerminal() {
 // -------------------------------------------------------------
 // 5. Chat & AI Query
 // -------------------------------------------------------------
-function renderFormattedContent(container, rawText) {
+function renderFormattedContent(container, rawText, plain = false) {
   container.innerHTML = "";
   if (!rawText) return;
 
@@ -1630,9 +1598,8 @@ function renderFormattedContent(container, rawText) {
               runBtn.classList.remove("copied");
               runBtn.innerHTML = `<span>Run</span>`;
             }, 2000);
-            const splitTab = document.querySelector('.nav-tab[data-view="split"]');
-            if (splitTab && workspaceViews.classList.contains("view-mode-chat")) {
-              splitTab.click();
+            if (workspaceViews.classList.contains("view-mode-chat")) {
+              switchView("split");
             }
           } catch (e) {
             console.error("Terminal execution failed:", e);
@@ -1652,11 +1619,15 @@ function renderFormattedContent(container, rawText) {
       wrapper.appendChild(header);
       wrapper.appendChild(pre);
       container.appendChild(wrapper);
-    } else {
+    } else if (plain) {
       const textSpan = document.createElement("div");
       textSpan.style.whiteSpace = "pre-wrap";
       textSpan.textContent = part;
       container.appendChild(textSpan);
+    } else {
+      container.appendChild(window.renderMarkdown(part, (url) => {
+        invokeTauri("open_web_link", { url }).catch((e) => showToastNotification(String(e)));
+      }));
     }
   }
 }
@@ -1697,18 +1668,19 @@ window.addEventListener("keydown", (e) => {
   // Esc also closes dialogs, cancels prompt edits and is used inside the terminal (vim, less):
   // only treat it as "stop" when it isn't doing one of those.
   if (e.key !== "Escape" || !isGeneratingAi || anyOverlayOpen()) return;
-  if (e.target instanceof Element && e.target.closest(".xterm, .prompt-editor-container")) return;
+  if (e.target instanceof Element && e.target.closest(".xterm, .prompt-editor-container, .monaco-editor, .task-title, #cmd-palette-modal")) return;
   e.preventDefault();
   stopResponse();
 });
 
 function appendMessage(role, text, isGenerating = false, extras = {}) {
   const msgDiv = document.createElement("div");
-  msgDiv.className = `message ${role}${isGenerating ? " generating" : ""}`;
+  // "local" bubbles (slash command replies) are on screen only, not in the history.
+  msgDiv.className = `message ${role}${isGenerating ? " generating" : ""}${extras.local ? " local" : ""}`;
 
   const senderDiv = document.createElement("div");
   senderDiv.className = "message-sender";
-  senderDiv.textContent = role === "user" ? "You" : "Hermes";
+  senderDiv.textContent = role === "user" ? "You" : "Toby Bot";
 
   if (isIncognito) {
     const badge = document.createElement("span");
@@ -1756,10 +1728,10 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
     }
     const contentDiv = document.createElement("div");
     contentDiv.className = "message-content";
-    renderFormattedContent(contentDiv, text);
+    renderFormattedContent(contentDiv, text, role === "user");
     msgDiv.appendChild(contentDiv);
 
-    if (role === "user") {
+    if (role === "user" && !extras.local) {
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "message-actions user-message-actions";
 
@@ -1774,7 +1746,7 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
 
       actionsDiv.appendChild(editBtn);
       msgDiv.appendChild(actionsDiv);
-    } else if (role === "assistant") {
+    } else if (role === "assistant" && !extras.local) {
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "message-actions";
 
@@ -1864,7 +1836,7 @@ function startEditingUserPrompt(msgDiv) {
 
     let userTurnCount = 0;
     for (let i = 0; i < nodeIdx; i++) {
-      if (allMsgNodes[i].classList.contains("user")) {
+      if (allMsgNodes[i].matches(".user:not(.local)")) {
         userTurnCount++;
       }
     }
@@ -1885,11 +1857,13 @@ function startEditingUserPrompt(msgDiv) {
       allMsgNodes[i].remove();
     }
 
+    let attachments = [];
     if (matchedActiveIdx >= 0) {
+      attachments = activeMessages[matchedActiveIdx].attachments || [];
       activeMessages.splice(matchedActiveIdx);
     }
 
-    sendMessage(newText);
+    sendMessage(newText, { images: msgDiv.sentImages || [], attachments });
   }
 
   saveBtn.addEventListener("click", submit);
@@ -1914,7 +1888,7 @@ async function regenerateSpecificAssistantTurn(assistantMsgDiv) {
   let precedingUserEl = null;
   let precedingUserIdx = -1;
   for (let i = nodeIdx - 1; i >= 0; i--) {
-    if (allMsgNodes[i].classList.contains("user")) {
+    if (allMsgNodes[i].matches(".user:not(.local)")) {
       precedingUserEl = allMsgNodes[i];
       precedingUserIdx = i;
       break;
@@ -1926,7 +1900,7 @@ async function regenerateSpecificAssistantTurn(assistantMsgDiv) {
 
   let userTurnCount = 0;
   for (let i = 0; i < precedingUserIdx; i++) {
-    if (allMsgNodes[i].classList.contains("user")) {
+    if (allMsgNodes[i].matches(".user:not(.local)")) {
       userTurnCount++;
     }
   }
@@ -1948,14 +1922,13 @@ async function regenerateSpecificAssistantTurn(assistantMsgDiv) {
     allMsgNodes[i].remove();
   }
 
+  let attachments = [];
   if (matchedActiveIdx >= 0) {
-    // Re-send with the same files.
-    const att = activeMessages[matchedActiveIdx].attachments;
-    if (att && att.length) pendingAttachments = att.map((a) => ({ ...a }));
+    attachments = activeMessages[matchedActiveIdx].attachments || [];
     activeMessages.splice(matchedActiveIdx);
   }
 
-  sendMessage(userText);
+  sendMessage(userText, { images: precedingUserEl.sentImages || [], attachments });
 }
 
 function regenerateLastTurn() {
@@ -1968,27 +1941,47 @@ function regenerateLastTurn() {
   }
 }
 
-async function sendMessage(text) {
+/** Runs commands like "volume 30" without the model. False if `text` isn't one. */
+async function runInstant(text, shown = text) {
+  isGeneratingAi = true;
+  const reply = await invokeTauri("instant_command", { text }).catch(() => null);
+  isGeneratingAi = false;
+  if (!reply) return false;
+  chatInput.value = "";
+  appendMessage("user", shown);
+  appendMessage("assistant", reply).querySelector(".message-sender").insertAdjacentHTML("beforeend", '<span class="instant-tag">Instant</span>');
+  messages.push({ role: "user", content: shown }, { role: "assistant", content: reply });
+  saveCurrentSession();
+  if (autoSpeakToggle.checked) speak(reply);
+  chatInput.focus();
+  return true;
+}
+
+// `resend` carries an earlier message's pictures and files, for Edit and Regenerate.
+async function sendMessage(text, resend = null) {
   // One reply at a time: a second turn would share the stream events and the stop button.
   if (isGeneratingAi) {
-    showToastNotification("Hermes is still replying. Wait or press Stop first.");
+    showToastNotification("Toby Bot is still replying. Wait or press Stop first.");
     return;
   }
-  if (pendingAttachments.some((a) => a.processing)) {
+  if (!resend && pendingAttachments.some((a) => a.processing)) {
     showToastNotification("Still reading the attached files…");
     return;
   }
-  const images = pendingImages.map((i) => i.data);
-  const imageUrls = pendingImages.map((i) => i.url);
-  const attachments = pendingAttachments.map(({ id, name, kind, summary }) => ({ id, name, kind, summary }));
+  const pictures = resend ? resend.images : pendingImages;
+  const images = pictures.map((i) => i.data);
+  const imageUrls = pictures.map((i) => i.url);
+  const attachments = (resend ? resend.attachments : pendingAttachments).map(({ id, name, kind, summary }) => ({ id, name, kind, summary }));
   if (!text && images.length === 0 && attachments.length === 0) return;
+  // Not for Regenerate or Edit: those are how to put the same words to the model instead.
+  if (!resend && !isIncognito && !images.length && !attachments.length && (await runInstant(text))) return;
   if (!text) text = attachments.length ? (attachments.length === 1 ? "Here's a file." : "Here are some files.") : "What's in this image?";
-  clearAttachments();
+  if (!resend) clearAttachments();
   const turnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let finishTurn;
   activeTurn = { id: turnId, done: new Promise((r) => (finishTurn = r)) };
 
-  chatInput.value = "";
+  if (!resend) chatInput.value = "";
   chatInput.disabled = true;
   sendBtn.disabled = true;
   micBtn.disabled = true;
@@ -1999,14 +1992,15 @@ async function sendMessage(text) {
 
   const activeMessages = isIncognito ? volatileIncognitoMessages : messages;
 
-  appendMessage("user", text, false, { images: imageUrls, attachments });
+  // Pictures aren't saved with the chat, so the bubble holds them for a resend.
+  appendMessage("user", text, false, { images: imageUrls, attachments }).sentImages = pictures;
   activeMessages.push(attachments.length ? { role: "user", content: text, attachments } : { role: "user", content: text });
 
   const placeholder = appendMessage("assistant", "", true);
   const viz = new SpectrumWaveVisualizer(placeholder.querySelector(".generation-canvas"), placeholder);
   viz.start();
 
-  const chosenModel = currentActiveModel || modelSelect.value || "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M";
+  const chosenModel = currentActiveModel || modelSelect.value || "gemma4:e4b";
   const streamTextEl = placeholder.querySelector(".stream-text");
   const tokenPill = placeholder.querySelector(".token-pill");
   const vizContainer = placeholder.querySelector(".generation-visualizer");
@@ -2180,7 +2174,7 @@ async function sendMessage(text) {
     viz.stop();
     if (vizContainer) vizContainer.remove();
     placeholder.classList.remove("generating");
-    contentEl.textContent = `Error: ${err}`;
+    contentEl.textContent = window.tobyHome?.explainError(err) || `Error: ${err}`;
   } finally {
     isGeneratingAi = false;
     activeTurn = null;
@@ -2284,7 +2278,7 @@ function renderApprovalCard(req) {
     <div class="approval-title">${escapeHtml(req.title)}</div>
     <pre class="approval-detail"></pre>
     ${req.warning ? `<div class="approval-warn">${escapeHtml(req.warning)}</div>` : ""}
-    ${isEdit ? '<input type="text" class="approval-reason" placeholder="If you deny it: why? (optional — Hermes learns from this)" />' : ""}
+    ${isEdit ? '<input type="text" class="approval-reason" placeholder="If you deny it: why? (optional — Toby Bot learns from this)" />' : ""}
     <div class="approval-actions">
       <button type="button" class="btn btn-sm btn-primary" data-d="approve">Approve</button>
       ${req.can_always ? '<button type="button" class="btn btn-sm btn-ghost" data-d="always">Always allow</button>' : ""}
@@ -2601,7 +2595,7 @@ async function startNewChat() {
   currentSessionId = `session_${Date.now()}`;
   messages.length = 0;
   chatContainer.innerHTML = "";
-  appendMessage("assistant", "Hermes online. Started a clean conversation session. How can I assist you?");
+  window.tobyHome?.render();
   showToastNotification("New conversation started");
 }
 
@@ -2655,7 +2649,8 @@ async function toggleIncognitoMode() {
       appendMessage(m.role, m.content, false, m);
     }
 
-    chatInput.placeholder = "Ask anything, or use /learn, /dispatch, /intake, /mycontext...";
+    window.tobyHome?.render();
+    chatInput.placeholder = "Message Toby Bot, or type / for commands";
     showToastNotification("Exited Incognito Mode: Persistent session restored");
   }
 }
@@ -2707,8 +2702,28 @@ function initIncognitoControls() {
   }
 }
 
+// Deletes a saved chat. If it is the open one it is cleared too, or the next save would restore it.
+async function deleteSession(id) {
+  const isOpen = id === currentSessionId;
+  if (isOpen) await stopAndWait();
+  await invokeTauri("delete_chat_session", { sessionId: id });
+  if (!isOpen) return;
+  currentSessionId = `session_${Date.now()}`;
+  if (isIncognito) {
+    persistentSavedMessages = [];
+    return;
+  }
+  messages.length = 0;
+  chatContainer.innerHTML = "";
+  window.tobyHome?.render();
+}
+
 // Replaces the chat with a saved session (after the running reply, if any, is recorded).
 async function openSession(id) {
+  if (isIncognito) {
+    showToastNotification("Turn incognito off to open saved chats.");
+    return null;
+  }
   await stopAndWait();
   const loaded = await invokeTauri("load_chat_session", { sessionId: id });
   if (!loaded) return null;
@@ -2774,7 +2789,7 @@ async function openSessionsModal() {
     listContainer.querySelectorAll(".del-sess-btn").forEach(btn => {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.id;
-        await invokeTauri("delete_chat_session", { sessionId: id });
+        await deleteSession(id);
         openSessionsModal();
         refreshSessionsBadge();
       });
@@ -2951,14 +2966,14 @@ async function handleLearnCommand(text, target = "memory") {
     return;
   }
   if (!text) {
-    appendMessage("assistant", `Usage: \`/learn <rule or negative constraint>\` to teach Hermes a permanent rule for \`MEMORY.md\`, or \`/remember <fact>\` for \`USER.md\`.`);
+    appendMessage("assistant", `Usage: \`/learn <rule or negative constraint>\` to teach Toby Bot a permanent rule for \`MEMORY.md\`, or \`/remember <fact>\` for \`USER.md\`.`);
     return;
   }
 
   try {
     await invokeTauri("learn_rule", { rule: text, target });
-    appendMessage("user", `/${target === 'memory' ? 'learn' : 'remember'} ${text}`);
-    appendMessage("assistant", `Rule saved to \`${target === 'memory' ? 'MEMORY.md' : 'USER.md'}\`: **"${text}"**\nI will adhere to this across all future turns and dispatches.`);
+    appendMessage("user", `/${target === 'memory' ? 'learn' : 'remember'} ${text}`, false, { local: true });
+    appendMessage("assistant", `Rule saved to \`${target === 'memory' ? 'MEMORY.md' : 'USER.md'}\`: **"${text}"**\nI will adhere to this across all future turns and dispatches.`, false, { local: true });
     refreshContextBadge();
     saveCurrentSession();
   } catch (e) {
@@ -2987,7 +3002,7 @@ async function handleDispatchCommand(arg) {
     task = arg.slice(arg.indexOf(" ") + 1).trim();
   }
 
-  appendMessage("user", `/dispatch ${tool} ${task}`);
+  appendMessage("user", `/dispatch ${tool} ${task}`, false, { local: true });
   try {
     const proposal = await invokeTauri("propose_dispatch", {
       toolName: tool,
@@ -3000,15 +3015,67 @@ async function handleDispatchCommand(arg) {
   }
 }
 
+/** The plain instant command behind a slash command, or null if it isn't one of those. */
+function instantPhrase(name, arg) {
+  switch (name) {
+    case "open": return `open ${arg}`;
+    case "volume": return `volume ${arg}`;
+    case "brightness": return `brightness ${arg}`;
+    case "workspace": return `workspace ${arg}`;
+    case "play": return "play music";
+    case "pause": return "pause";
+    case "next": return "next song";
+    case "mute":
+    case "unmute": return name;
+    case "remind": return /^(in |to )/i.test(arg) ? `remind me ${arg}` : `remind me to ${arg}`;
+    case "timer": return `set a timer for ${/^\d+$/.test(arg) ? `${arg} minutes` : arg}`;
+    default: return null;
+  }
+}
+
+async function runSlashInstant(command, phrase, typed) {
+  if (isGeneratingAi) return showToastNotification("Toby Bot is still replying. Wait or press Stop first.");
+  if (isIncognito) return showToastNotification("Turn incognito off to use this command.");
+  if (await runInstant(phrase, typed)) return;
+  // Nothing ran: leave the text in the box to be corrected.
+  showToastNotification(command.name === "open" ? "No app or folder by that name." : `Try ${window.slashCommands.usage(command)}`);
+}
+
 chatForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = chatInput.value.trim();
-  if (!text && pendingImages.length === 0) return;
+  if (!text && pendingImages.length === 0 && pendingAttachments.length === 0) return;
 
   if (text.startsWith("/")) {
     const parts = text.split(" ");
     const cmd = parts[0].toLowerCase();
     const arg = text.slice(cmd.length).trim();
+    const command = window.slashCommands.find(cmd.slice(1));
+
+    // A lone unknown word is a mistyped command; "/home/me/file" goes to the model.
+    if (!command && /^\/[a-z]+$/.test(cmd)) {
+      showToastNotification(`There is no ${cmd}. Type /help to see the commands.`);
+      return;
+    }
+    if (command?.needs && !arg) {
+      showToastNotification(`Type it like this: ${window.slashCommands.usage(command)}`);
+      return;
+    }
+    const phrase = command && instantPhrase(command.name, arg);
+    if (phrase) {
+      runSlashInstant(command, phrase, text);
+      return;
+    }
+    if (cmd === "/help") {
+      chatInput.value = "";
+      appendMessage("assistant", window.slashCommands.help(), false, { local: true });
+      return;
+    }
+    if (cmd === "/incognito") {
+      chatInput.value = "";
+      toggleIncognitoMode();
+      return;
+    }
 
     if (cmd === "/mycontext" || cmd === "/context") {
       chatInput.value = "";
@@ -3255,6 +3322,32 @@ function renderFactsList(container, facts, target) {
   });
 }
 
+// Unsaved raw editor text per file, kept across redraws and restarts.
+const DRAFT_KEY = "hermes_memory_drafts";
+const rawDrafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
+const rawMode = () => (rawEditorSelect?.value === "memory" ? "memory" : "user");
+
+function fillRawEditor() {
+  if (!rawContextTextarea || !cachedContext) return;
+  const saved = rawMode() === "memory" ? cachedContext.agent_memory : cachedContext.user_profile;
+  rawContextTextarea.value = rawDrafts[rawMode()] ?? saved ?? "";
+  markRawDraft();
+}
+
+function markRawDraft() {
+  if (saveRawContextBtn) saveRawContextBtn.textContent = rawDrafts[rawMode()] === undefined ? "Save" : "Save changes";
+}
+
+function storeRawDrafts() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(rawDrafts));
+}
+
+rawContextTextarea?.addEventListener("input", () => {
+  rawDrafts[rawMode()] = rawContextTextarea.value;
+  storeRawDrafts();
+  markRawDraft();
+});
+
 async function openContextModal(defaultTab = "user-profile") {
   if (!contextModal) return;
   contextModal.style.display = "flex";
@@ -3268,9 +3361,7 @@ async function openContextModal(defaultTab = "user-profile") {
       renderFactsList(userFactsList, data.user_facts, "user");
       renderFactsList(memoryFactsList, data.memory_facts, "memory");
 
-      if (rawContextTextarea) {
-        rawContextTextarea.value = (rawEditorSelect && rawEditorSelect.value === "memory") ? data.agent_memory : data.user_profile;
-      }
+      fillRawEditor();
       if (soulDirectivesContent) {
         soulDirectivesContent.textContent = data.soul_directives || "";
       }
@@ -3295,9 +3386,7 @@ function switchContextTab(tabName) {
     pane.style.display = pane.id === `pane-${tabName}` ? "flex" : "none";
   });
 
-  if (tabName === "raw-editor" && cachedContext && rawContextTextarea) {
-    rawContextTextarea.value = (rawEditorSelect && rawEditorSelect.value === "memory") ? cachedContext.agent_memory : cachedContext.user_profile;
-  }
+  if (tabName === "raw-editor") fillRawEditor();
 }
 
 async function handleMyContextCommand() {
@@ -3321,7 +3410,7 @@ async function handleMyContextCommand() {
   const msgDiv = document.createElement("div");
   msgDiv.className = "message assistant";
   msgDiv.innerHTML = `
-    <div class="message-sender">Hermes</div>
+    <div class="message-sender">Toby Bot</div>
     <div class="message-content">
       <div class="inline-context-card">
         <div class="inline-context-stats">
@@ -3429,11 +3518,7 @@ function initContextEventListeners() {
   }
 
   if (rawEditorSelect) {
-    rawEditorSelect.addEventListener("change", () => {
-      if (cachedContext && rawContextTextarea) {
-        rawContextTextarea.value = rawEditorSelect.value === "memory" ? cachedContext.agent_memory : cachedContext.user_profile;
-      }
-    });
+    rawEditorSelect.addEventListener("change", fillRawEditor);
   }
 
   if (saveRawContextBtn) {
@@ -3449,11 +3534,11 @@ function initContextEventListeners() {
           await invokeTauri("save_personal_context", { userProfile: null, agentMemory: newText });
           if (cachedContext) cachedContext.agent_memory = newText;
         }
+        delete rawDrafts[isMemory ? "memory" : "user"];
+        storeRawDrafts();
         saveRawContextBtn.textContent = "Saved ✓";
         setTimeout(() => {
-          if (saveRawContextBtn) {
-            saveRawContextBtn.textContent = "Save";
-          }
+          markRawDraft();
         }, 1800);
         refreshContextBadge();
       } catch (err) {
@@ -3526,6 +3611,7 @@ async function renderCronView() {
       return;
     }
 
+    const openOutputs = new Set(Array.from(grid.querySelectorAll("details[open]"), (d) => d.dataset.id));
     grid.innerHTML = "";
     config.jobs.forEach(job => {
       const card = document.createElement("div");
@@ -3543,13 +3629,13 @@ async function renderCronView() {
         </div>
         <div class="cron-job-prompt">${escapeHtml(job.prompt)}</div>
         <div class="cron-job-meta">
-          <span class="kind-tag">${job.kind === "reminder" ? "Reminder" : "Hermes"}</span>
+          <span class="kind-tag">${job.kind === "reminder" ? "Reminder" : "Toby Bot"}</span>
           <span>${escapeHtml(describeCronTiming(job))}</span>
           ${[job.deliver_desktop !== false && "Desktop", job.deliver_discord && "Discord", job.speak && "Speak"].filter(Boolean).map((d) => `<span>${d}</span>`).join("")}
           <span>Last run ${escapeHtml(job.last_run ? job.last_run.slice(0, 16) : 'never')}</span>
         </div>
         ${job.last_output ? `
-          <details class="cron-output">
+          <details class="cron-output" data-id="${escapeHtml(job.id)}" ${openOutputs.has(job.id) ? "open" : ""}>
             <summary>Last output</summary>
             <div>${escapeHtml(job.last_output)}</div>
           </details>
@@ -3650,7 +3736,7 @@ function initCronEventListeners() {
       btn.addEventListener("click", () => {
         cronKind = btn.dataset.kind;
         document.querySelectorAll("#cron-kind-group [data-kind]").forEach((b) => b.classList.toggle("active", b === btn));
-        promptLabel.textContent = cronKind === "reminder" ? "Message" : "Ask Hermes";
+        promptLabel.textContent = cronKind === "reminder" ? "Message" : "Ask Toby Bot";
         promptInput.placeholder = cronKind === "reminder" ? "Stand up and stretch" : "Summarise git status across my projects";
       });
     });
@@ -3937,7 +4023,7 @@ async function renderSessionsView() {
         btn.addEventListener("click", async () => {
           if (!confirm("Are you sure you want to delete this conversation?")) return;
           try {
-            await invokeTauri("delete_chat_session", { sessionId: btn.dataset.id });
+            await deleteSession(btn.dataset.id);
             showToastNotification("Conversation deleted");
             renderSessionsView();
           } catch (e) {
@@ -3977,12 +4063,9 @@ async function renderContextView() {
   if (cachedContext) {
     if (userFactsList) renderFactsList(userFactsList, cachedContext.user_facts || [], "user");
     if (memoryFactsList) renderFactsList(memoryFactsList, cachedContext.memory_facts || [], "memory");
-    if (rawContextTextarea) {
-      const mode = rawEditorSelect ? rawEditorSelect.value : "user";
-      rawContextTextarea.value = mode === "user" ? (cachedContext.user_profile || "") : (cachedContext.agent_memory || "");
-    }
+    fillRawEditor();
     if (soulDirectivesContent) {
-      soulDirectivesContent.textContent = cachedContext.soul_directives || "Hermes Soul Directives loaded.";
+      soulDirectivesContent.textContent = cachedContext.soul_directives || "Toby Bot Soul Directives loaded.";
     }
   }
 }
@@ -4053,7 +4136,7 @@ async function renderCodingRules() {
   if (stats) {
     stats.textContent = reviewed
       ? `${st.accepted} of ${reviewed} proposed changes accepted (${Math.round((100 * st.accepted) / reviewed)}%) · ${st.rejected} rejected · ${st.rewritten} rewritten · ${st.reverted} reverted`
-      : "No feedback yet. Review changes in the Code view, or deny or revert edits in chat, and Hermes will learn from it.";
+      : "No feedback yet. Review changes in the Code view, or deny or revert edits in chat, and Toby Bot will learn from it.";
   }
   list.innerHTML = "";
   if (!total) {
@@ -4264,12 +4347,7 @@ function initCommandPalette() {
       else if (e.key.toLowerCase() === "e") { e.preventDefault(); switchView("code"); }
       else if (e.key.toLowerCase() === "b") {
         e.preventDefault();
-        const sidebar = document.getElementById("app-sidebar");
-        if (sidebar) {
-          sidebar.classList.toggle("collapsed");
-          localStorage.setItem("hermes_sidebar_collapsed", sidebar.classList.contains("collapsed"));
-          setTimeout(fitTerminal, 200);
-        }
+        document.getElementById("sidebar-toggle-btn")?.click();
       }
     }
   });
@@ -4304,7 +4382,7 @@ micBtn.addEventListener("click", async () => {
 
       if (transcript && transcript.trim().length > 0) {
         chatInput.value = transcript.trim();
-        chatInput.placeholder = "Type a message or click mic to talk...";
+        chatInput.placeholder = "Message Toby Bot, or type / for commands";
         sendMessage(transcript.trim());
       } else {
         chatInput.placeholder = "No speech detected. Try again or type.";
@@ -4314,7 +4392,7 @@ micBtn.addEventListener("click", async () => {
       micBtn.disabled = false;
       micBtn.classList.remove("recording");
       recordingBanner.style.display = "none";
-      chatInput.placeholder = "Type a message or click mic to talk...";
+      chatInput.placeholder = "Message Toby Bot, or type / for commands";
       alert("Transcription error: " + err);
     }
   }
@@ -4333,9 +4411,14 @@ function undoLastTurn() {
   }
   activeMessages.splice(lastUser);
   const nodes = Array.from(chatContainer.querySelectorAll(".message"));
-  const lastUserNode = nodes.map((n) => n.classList.contains("user")).lastIndexOf(true);
+  const lastUserNode = nodes.map((n) => n.matches(".user:not(.local)")).lastIndexOf(true);
   if (lastUserNode >= 0) nodes.slice(lastUserNode).forEach((n) => n.remove());
-  if (!isIncognito) saveCurrentSession();
+  if (!isIncognito) {
+    // An empty chat is never saved, so remove the stored copy instead.
+    if (messages.length) saveCurrentSession();
+    else invokeTauri("delete_chat_session", { sessionId: currentSessionId }).then(refreshSessionsBadge);
+  }
+  window.tobyHome?.render();
   showToastNotification("Removed the last exchange");
 }
 
@@ -4542,7 +4625,11 @@ async function renderPrefsView() {
   const tokenInput = document.getElementById("discord-token-input");
   if (tokenInput) tokenInput.value = prefs.discord.token || "";
   const cmd = document.getElementById("capture-command");
-  if (cmd && !cmd.value) cmd.value = await invokeTauri("capture_command").catch(() => "");
+  if (cmd && !cmd.value) {
+    const run = await invokeTauri("capture_command").catch(() => "");
+    // A Lua long string, so quotes in the path need no escaping.
+    if (run) cmd.value = `o.bind("SUPER + ALT + T", "Quick capture", [[${run}]])`;
+  }
   renderAlwaysAllowed();
   const active = document.querySelector("#prefs-tabs .active")?.dataset.pane;
   if (active === "discord") renderDiscordPane();
@@ -4736,6 +4823,7 @@ function initFocus() {
 // Dispatch jobs (Agents view)
 // -------------------------------------------------------------
 let jobsRenderTimer = null;
+const closedJobLogs = new Set();
 
 function scheduleJobsRender() {
   clearTimeout(jobsRenderTimer);
@@ -4774,8 +4862,16 @@ async function renderDispatchJobs() {
       pre.textContent = lines.length ? lines.join("\n") : "No log (finished before this session).";
       pre.scrollTop = pre.scrollHeight;
     };
-    details.addEventListener("toggle", () => details.open && loadLog());
-    if (openIds.has(j.id) || j.status === "running") {
+    details.addEventListener("toggle", () => {
+      if (details.open) {
+        closedJobLogs.delete(j.id);
+        loadLog();
+      } else {
+        closedJobLogs.add(j.id);
+      }
+    });
+    // A running job's log starts open, unless it was closed by hand.
+    if (openIds.has(j.id) || (j.status === "running" && !closedJobLogs.has(j.id))) {
       details.open = true;
       loadLog();
     }
@@ -4835,7 +4931,7 @@ function initAgentEvents() {
     renderFocus();
     if (isVisibleView("tasks")) renderTasksView();
   });
-  // Commands Hermes runs in the visible terminal: make sure it's on screen.
+  // Commands Toby Bot runs in the visible terminal: make sure it's on screen.
   ev.listen("agent-terminal-run", () => {
     if (isVisibleView("chat")) switchView("split");
   });
@@ -4875,6 +4971,7 @@ window.hermesApp = {
   renderToolSummary,
   renderApprovalCard,
   switchView,
+  loadModels,
   getModel: () => currentActiveModel || modelSelect.value,
   isIncognito: () => isIncognito,
 };

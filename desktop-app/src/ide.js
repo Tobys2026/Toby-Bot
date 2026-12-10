@@ -1,7 +1,7 @@
 // Code view: a Monaco editor with an assistant that fixes code through targeted, reviewable
-// edits. Hermes finds the exact lines, proposes changes, and the user accepts or rejects each
+// edits. Toby Bot finds the exact lines, proposes changes, and the user accepts or rejects each
 // one (optionally saying why). Accepted changes are applied as one undoable step; rejections,
-// reasons and later rewrites of Hermes's code are what it learns from (see feedback.rs).
+// reasons and later rewrites of Toby Bot's code are what it learns from (see feedback.rs).
 //
 // Uses helpers main.js exposes on window.hermesApp.
 
@@ -29,7 +29,8 @@ let busy = null; // { turnId, bufferId }
 let review = null; // pending proposal
 let run = null; // { runId, output }
 let diagTimer = null;
-let started = false;
+let starting = null;
+let restoring = false;
 
 // --- Monaco ----------------------------------------------------------------------------
 
@@ -129,6 +130,7 @@ function bufferName(b) {
 function makeBuffer({ name, path = null, language = "plaintext", content = "" }) {
   const model = monaco.editor.createModel(content, language);
   const b = { id: uid(), name, path, language, model, dirty: false, savedVersion: model.getAlternativeVersionId(), thread: [], tracked: [] };
+  b.base = path ? fingerprint(content) : null;
   model.onDidChangeContent(() => {
     b.dirty = model.getAlternativeVersionId() !== b.savedVersion;
     // A pasted script in an untitled plain-text buffer: detect what it is.
@@ -178,7 +180,7 @@ function activate(b) {
 
 function closeBuffer(b) {
   if (busy && busy.bufferId === b.id) {
-    app().showToastNotification("Hermes is working on this file. Stop it first.");
+    app().showToastNotification("Toby Bot is working on this file. Stop it first.");
     return;
   }
   if (b.dirty && !confirm(`${b.name} has unsaved changes. Close it anyway?`)) return;
@@ -228,14 +230,72 @@ function renderTabs() {
 let persistTimer = null;
 function schedulePersist() {
   clearTimeout(persistTimer);
-  persistTimer = setTimeout(persist, 1500);
+  persistTimer = setTimeout(persist, 300);
+}
+
+// Enough to tell whether a file changed on disk since its unsaved copy was kept.
+function fingerprint(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}:${h}`;
+}
+
+// localStorage holds only a few MB, so the text of big tabs goes to IndexedDB.
+const BIG = 300000;
+let bigDb = null;
+
+function bigStore(mode) {
+  bigDb ||= new Promise((resolve, reject) => {
+    const open = indexedDB.open("hermes_ide", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("drafts");
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  return bigDb.then((db) => db.transaction("drafts", mode).objectStore("drafts"));
+}
+
+async function readBig(key) {
+  try {
+    const store = await bigStore("readonly");
+    return await new Promise((resolve) => {
+      const get = store.get(key);
+      get.onsuccess = () => resolve(get.result ?? null);
+      get.onerror = () => resolve(null);
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Replaces the stored big texts with the current ones, in one transaction.
+async function writeBig(entries) {
+  try {
+    const store = await bigStore("readwrite");
+    store.clear();
+    entries.forEach(([key, text]) => store.put(text, key));
+  } catch (e) {
+    console.warn("Could not keep unsaved text:", e);
+  }
 }
 
 function persist() {
+  // Half-restored tabs must not replace the stored list.
+  if (restoring) return;
   try {
-    const items = buffers.map((b) =>
-      b.path ? { path: b.path } : { name: b.name, language: b.language, content: b.model.getValueLength() < 300000 ? b.model.getValue() : "" },
-    );
+    const big = [];
+    const items = buffers.map((b) => {
+      const item = b.path ? { path: b.path } : { name: b.name, language: b.language };
+      // A saved file with no changes is read from disk again.
+      if (b.path && !b.dirty) return item;
+      if (b.path) item.base = b.base;
+      if (b.model.getValueLength() < BIG) item[b.path ? "draft" : "content"] = b.model.getValue();
+      else {
+        item.big = b.id;
+        big.push([b.id, b.model.getValue()]);
+      }
+      return item;
+    });
+    writeBig(big);
     localStorage.setItem(STORE_KEY, JSON.stringify({ items, active: buffers.indexOf(active) }));
   } catch (_) {}
 }
@@ -247,11 +307,30 @@ async function restore() {
   } catch (_) {}
   if (!saved || !Array.isArray(saved.items)) return;
   for (const item of saved.items) {
+    if (item.big) item[item.path ? "draft" : "content"] = await readBig(item.big);
     if (item.path) {
+      let f = null;
       try {
-        const f = await app().invokeTauri("ide_read_file", { path: item.path });
-        makeBuffer(f).path = f.path;
+        f = await app().invokeTauri("ide_read_file", { path: item.path });
       } catch (_) {}
+      const draft = typeof item.draft === "string" ? item.draft : null;
+      if (f) {
+        const b = makeBuffer(f);
+        b.path = f.path;
+        if (draft !== null && draft !== f.content) {
+          b.model.setValue(draft);
+          if (item.base && item.base !== b.base) {
+            app().showToastNotification(`${b.name} changed on disk. The tab shows your unsaved version.`);
+            b.base = item.base;
+          }
+        }
+      } else if (draft !== null) {
+        // The file is gone or unreadable: keep the unsaved text anyway.
+        const b = makeBuffer({ name: item.path.split("/").pop(), path: item.path, content: draft });
+        b.savedVersion = -1;
+        b.dirty = true;
+        b.base = item.base;
+      }
     } else if (item.content) {
       untitledCount += 1;
       makeBuffer({ name: item.name || `untitled-${untitledCount}.txt`, language: item.language || "plaintext", content: item.content });
@@ -271,6 +350,7 @@ async function openPath(path) {
     try {
       const f = await app().invokeTauri("ide_read_file", { path });
       if (!existing.dirty && f.content !== existing.model.getValue()) {
+        existing.base = fingerprint(f.content);
         existing.model.setValue(f.content);
         existing.savedVersion = existing.model.getAlternativeVersionId();
         existing.dirty = false;
@@ -318,6 +398,7 @@ async function save(b = active, saveAs = false) {
   b.name = path.split("/").pop();
   b.savedVersion = b.model.getAlternativeVersionId();
   b.dirty = false;
+  b.base = fingerprint(content);
   const lang = await app().invokeTauri("ide_language_for", { name: b.name, content }).catch(() => b.language);
   if (lang && lang !== "plaintext" && lang !== b.language) setLanguage(b, lang);
   renderTabs();
@@ -416,7 +497,7 @@ function trackAccepted(b, hunks, accepted) {
             className: "hermes-ai-line",
             linesDecorationsClassName: "hermes-ai-gutter",
             stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges,
-            hoverMessage: { value: "Written by Hermes" },
+            hoverMessage: { value: "Written by Toby Bot" },
           },
         });
         texts.push(h.new_text.replace(/\n$/, ""));
@@ -682,7 +763,7 @@ function renderReview() {
       </div>
     </div>
     <div class="review-list"></div>
-    <textarea class="review-comment" rows="2" placeholder="Anything else? (optional — Hermes learns from this)"></textarea>
+    <textarea class="review-comment" rows="2" placeholder="Anything else? (optional — Toby Bot learns from this)"></textarea>
     <div class="review-actions">
       <button type="button" class="btn btn-primary btn-sm review-submit">${accepted === n ? "Apply all" : accepted === 0 ? "Reject all changes" : `Apply ${accepted} of ${n}`}</button>
     </div>`;
@@ -695,13 +776,13 @@ function renderReview() {
     card.innerHTML = `
       <div class="review-hunk-head">
         <button type="button" class="review-hunk-title"></button>
-        <span class="review-hunk-tag" title="Hermes copied the old code with different indentation; the change was re-indented to match the file">${h.matched === "whitespace-tolerant" ? "indentation adjusted" : ""}</span>
+        <span class="review-hunk-tag" title="Toby Bot copied the old code with different indentation; the change was re-indented to match the file">${h.matched === "whitespace-tolerant" ? "indentation adjusted" : ""}</span>
         <div class="seg">
           <button type="button" class="seg-btn ${d.accept ? "on" : ""}" data-v="accept">Accept</button>
           <button type="button" class="seg-btn ${d.accept ? "" : "on"}" data-v="reject">Reject</button>
         </div>
       </div>
-      <input type="text" class="review-reason" placeholder="Why not? (optional — Hermes learns from this)" ${d.accept ? "hidden" : ""} />`;
+      <input type="text" class="review-reason" placeholder="Why not? (optional — Toby Bot learns from this)" ${d.accept ? "hidden" : ""} />`;
     card.querySelector(".review-hunk-title").textContent = `${h.index}. ${hunkTitle(h)}`;
     card.querySelector(".review-hunk-title").addEventListener("click", () => focusHunk(h));
     const reason = card.querySelector(".review-reason");
@@ -810,9 +891,15 @@ function fixFromOutput() {
 
 // --- setup -------------------------------------------------------------------------------
 
-async function ensureStarted() {
-  if (started) return;
-  started = true;
+function ensureStarted() {
+  starting ||= start().catch((e) => {
+    starting = null;
+    throw e;
+  });
+  return starting;
+}
+
+async function start() {
   const host = $("code-editor-host");
   try {
     monaco = await loadMonaco();
@@ -821,7 +908,6 @@ async function ensureStarted() {
     const msg = document.createElement("p");
     msg.textContent = `The editor couldn't load: ${e.message || e}`;
     $("code-empty").appendChild(msg);
-    started = false;
     throw e;
   }
   defineTheme();
@@ -868,7 +954,13 @@ async function ensureStarted() {
       if (run && e.payload?.run_id === run.runId) finishRun(e.payload.code, e.payload.ms || 0);
     });
   }
-  await restore();
+  restoring = true;
+  try {
+    await restore();
+  } finally {
+    restoring = false;
+  }
+  persist();
   if (!active) showEmpty();
 }
 

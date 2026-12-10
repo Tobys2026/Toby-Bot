@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hermes</title>
+  <title>Toby Bot</title>
   <link rel="stylesheet" href="vendor/xterm.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -14,7 +14,7 @@
         <button type="button" class="icon-btn" id="sidebar-toggle-btn" title="Toggle sidebar (Alt+B)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="9" y1="4" x2="9" y2="20"></line></svg>
         </button>
-        <div class="brand"><span class="brand-dot"></span>Hermes</div>
+        <div class="brand"><span class="brand-dot"></span>Toby Bot</div>
         <span class="header-sep">/</span>
         <span class="header-view" id="current-view-title">Chat</span>
       </div>
@@ -37,22 +37,12 @@
 
         <div class="select-group">
           <select id="model-select" class="select" title="Model">
-            <option value="hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M">Hermes 4 14B (Q4_K_M)</option>
+            <option value="gemma4:e4b">Gemma 4 e4b</option>
           </select>
           <button type="button" id="refresh-models-btn" class="icon-btn sm" title="Refresh models">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><polyline points="21 3 21 8 16 8"></polyline></svg>
           </button>
         </div>
-
-        <select id="voice-select" class="select voice-select" title="Voice">
-          <option value="af_heart">Heart (US Female - Default)</option>
-        </select>
-
-        <label class="switch" title="Read replies aloud">
-          <input type="checkbox" id="auto-speak-toggle" checked />
-          <span class="switch-track"></span>
-          <span class="switch-label">Read aloud</span>
-        </label>
 
         <button id="stop-speech-btn" class="btn btn-ghost" style="display: none;" title="Stop speech">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
@@ -82,14 +72,6 @@
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
               <span class="tab-label">Chat</span>
             </button>
-            <button type="button" class="nav-tab" data-view="terminal" id="tab-terminal" title="Terminal (Alt+2)">
-              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-              <span class="tab-label">Terminal</span>
-            </button>
-            <button type="button" class="nav-tab" data-view="split" id="tab-split" title="Split view (Alt+3)">
-              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
-              <span class="tab-label">Split</span>
-            </button>
             <button type="button" class="nav-tab" data-view="code" id="tab-code" title="Code (Alt+E)">
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
               <span class="tab-label">Code</span>
@@ -101,10 +83,6 @@
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
               <span class="tab-label">Tasks</span>
               <span class="tab-badge" id="sidebar-tasks-count">0</span>
-            </button>
-            <button type="button" class="nav-tab" data-view="intake" id="tab-intake" title="Project intake (Alt+4)">
-              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-              <span class="tab-label">Intake</span>
             </button>
             <button type="button" class="nav-tab" data-view="dispatch" id="tab-dispatch" title="Agents (Alt+5)">
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
@@ -124,16 +102,6 @@
               <span class="tab-label">Memory</span>
               <span class="tab-badge" id="sidebar-context-count">0</span>
             </button>
-            <button type="button" class="nav-tab" data-view="models" id="tab-models" title="Models (Alt+8)">
-              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"></rect><rect x="3" y="14" width="18" height="7" rx="2"></rect><line x1="7" y1="6.5" x2="7.01" y2="6.5"></line><line x1="7" y1="17.5" x2="7.01" y2="17.5"></line></svg>
-              <span class="tab-label">Models</span>
-              <span class="tab-badge" id="sidebar-models-count">0</span>
-            </button>
-            <button type="button" class="nav-tab" data-view="sessions" id="tab-sessions" title="History (Alt+9)">
-              <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>
-              <span class="tab-label">History</span>
-              <span class="tab-badge" id="sidebar-sessions-count">0</span>
-            </button>
             <button type="button" class="nav-tab" data-view="settings" id="tab-settings" title="Settings">
               <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="17" x2="20" y2="17"></line><circle cx="9" cy="7" r="2.2" fill="var(--bg)"></circle><circle cx="15" cy="17" r="2.2" fill="var(--bg)"></circle></svg>
               <span class="tab-label">Settings</span>
@@ -144,6 +112,8 @@
       </aside>
 
       <main class="main-content-area">
+        <div id="health-banner" class="banner banner-health" role="status" hidden></div>
+
         <div id="recording-banner" class="banner banner-recording" style="display: none;">
           <span class="pulse-dot"></span> Listening… click the mic to stop
         </div>
@@ -153,24 +123,36 @@
           <button type="button" id="banner-burn-btn" class="btn btn-sm btn-ghost">Burn session</button>
         </div>
 
+        <nav class="view-subnav" id="view-subnav" aria-label="Section">
+          <div class="segmented" data-group="chat">
+            <button type="button" class="settings-subtab" data-view="chat">Chat</button>
+            <button type="button" class="settings-subtab" data-view="sessions" title="History (Alt+9)">History <span class="tab-badge" id="sidebar-sessions-count">0</span></button>
+          </div>
+          <div class="segmented" data-group="code">
+            <button type="button" class="settings-subtab" data-view="code" title="Editor (Alt+E)">Editor</button>
+            <button type="button" class="settings-subtab" data-view="terminal" title="Terminal (Alt+2)">Terminal</button>
+            <button type="button" class="settings-subtab" data-view="split" title="Chat beside terminal (Alt+3)">Chat + terminal</button>
+          </div>
+          <div class="segmented" data-group="dispatch">
+            <button type="button" class="settings-subtab" data-view="dispatch" title="Agents (Alt+5)">Dispatch</button>
+            <button type="button" class="settings-subtab" data-view="intake" title="Project intake (Alt+4)">New project</button>
+          </div>
+          <div class="segmented" data-group="settings">
+            <button type="button" class="settings-subtab" data-view="settings">Preferences</button>
+            <button type="button" class="settings-subtab" data-view="models" title="Models (Alt+8)">Models <span class="tab-badge" id="sidebar-models-count">0</span></button>
+          </div>
+        </nav>
+
         <div class="workspace-views view-mode-chat" id="workspace-views">
 
           <!-- Chat -->
           <section class="panel-section chat-section" id="chat-panel">
             <div class="chat-container" id="chat-container">
-              <div class="message assistant">
-                <div class="message-sender">Hermes</div>
-                <div class="message-content">Hey — what are we working on? Type <code>/</code> for commands, or <code>/learn</code> to teach me something.</div>
-                <div class="message-actions">
-                  <button class="speak-msg-btn" title="Listen">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg> Listen
-                  </button>
-                </div>
-              </div>
             </div>
 
             <footer class="input-container">
               <div class="attach-strip" id="attach-strip" hidden></div>
+              <div class="slash-menu" id="slash-menu" hidden></div>
               <form id="chat-form" class="composer">
                 <button type="button" id="attach-btn" class="mic-button" title="Attach files: images, audio, video, PDFs, documents, spreadsheets, code (or paste / drop them)">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
@@ -179,7 +161,7 @@
                 <button type="button" id="mic-btn" class="mic-button" title="Speak">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><line x1="12" y1="18" x2="12" y2="22"></line></svg>
                 </button>
-                <input type="text" id="chat-input" placeholder="Message Hermes…" autocomplete="off" required />
+                <input type="text" id="chat-input" placeholder="Message Toby Bot, or type / for commands" autocomplete="off" required />
                 <button type="submit" id="send-btn" title="Send (Enter)">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
                 </button>
@@ -187,6 +169,16 @@
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
                 </button>
               </form>
+              <div class="composer-options">
+                <label class="switch" title="Read replies aloud">
+                  <input type="checkbox" id="auto-speak-toggle" checked />
+                  <span class="switch-track"></span>
+                  <span class="switch-label">Read aloud</span>
+                </label>
+                <select id="voice-select" class="select voice-select" title="Voice">
+                  <option value="af_heart">Heart (US Female - Default)</option>
+                </select>
+              </div>
             </footer>
           </section>
 
@@ -196,7 +188,7 @@
               <div class="terminal-status">
                 <span class="live-dot"></span>
                 <span>bash</span>
-                <span class="terminal-env-badge" id="terminal-model-badge">Hermes 4 14B</span>
+                <span class="terminal-env-badge" id="terminal-model-badge">Gemma 4 e4b</span>
               </div>
               <div class="terminal-quick-actions">
                 <button type="button" class="chip quick-cmd-btn" data-cmd="ollama list\n">ollama list</button>
@@ -241,7 +233,7 @@
                   <div class="code-output-head">
                     <span id="code-output-title">Output</span>
                     <span class="spacer"></span>
-                    <button type="button" class="btn btn-sm btn-primary" id="code-fix-btn" hidden>Ask Hermes to fix</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="code-fix-btn" hidden>Ask Toby Bot to fix</button>
                     <button type="button" class="icon-btn sm" id="code-output-close" title="Close">✕</button>
                   </div>
                   <pre id="code-output-pre"></pre>
@@ -256,7 +248,7 @@
                     <input type="checkbox" id="code-scope-toggle" disabled />
                     <span id="code-scope-label">Select lines to limit changes to them</span>
                   </label>
-                  <textarea id="code-input" rows="3" placeholder="What should Hermes fix or change? (Ctrl+L)"></textarea>
+                  <textarea id="code-input" rows="3" placeholder="What should Toby Bot fix or change? (Ctrl+L)"></textarea>
                   <div class="code-composer-actions">
                     <span class="hint">Enter sends · Shift+Enter new line</span>
                     <button type="submit" class="btn btn-sm btn-primary" id="code-send-btn">Send</button>
@@ -366,7 +358,7 @@
                 <form id="new-cron-form" class="form">
                   <div class="segmented" id="cron-kind-group">
                     <button type="button" class="settings-subtab active" data-kind="reminder">Reminder</button>
-                    <button type="button" class="settings-subtab" data-kind="prompt">Ask Hermes</button>
+                    <button type="button" class="settings-subtab" data-kind="prompt">Ask Toby Bot</button>
                   </div>
                   <div class="form-row">
                     <label class="field grow-2">
@@ -462,7 +454,7 @@
               </div>
 
               <div class="context-page-pane" id="pane-page-coding-rules" style="display: none;">
-                <p class="hint">Learned from the changes you accept, reject, rewrite or revert, and from what you tell Hermes about its code. Used whenever Hermes writes code, and added to AGENTS.md for dispatched agents.</p>
+                <p class="hint">Learned from the changes you accept, reject, rewrite or revert, and from what you tell Toby Bot about its code. Used whenever Toby Bot writes code, and added to AGENTS.md for dispatched agents.</p>
                 <div class="coding-stats" id="coding-stats"></div>
                 <div class="inline-form">
                   <select id="new-coding-rule-section" class="select">
@@ -554,7 +546,7 @@
 
               <div class="settings-pane" id="pane-install-new" style="display: none;">
                 <form id="custom-pull-form" class="inline-form">
-                  <input type="text" id="custom-model-input" placeholder="qwen2.5-coder:7b or hf.co/org/repo" autocomplete="off" required />
+                  <input type="text" id="custom-model-input" placeholder="gemma4:e4b or hf.co/org/repo" autocomplete="off" required />
                   <button type="submit" id="custom-pull-submit-btn" class="btn btn-primary">Install</button>
                 </form>
                 <div class="section-head"><h3>Recommended</h3></div>
@@ -564,22 +556,16 @@
               <div class="settings-pane" id="pane-presets" style="display: none;">
                 <div class="list">
                   <div class="list-row">
-                    <span class="preset-badge fast-badge">Fast</span>
+                    <span class="preset-badge fast-badge">Default</span>
                     <span class="list-title mono">gemma4:e4b</span>
-                    <span class="list-meta">temp 0.1 · 128K</span>
+                    <span class="list-meta">temp 0.2 · thinking off</span>
                   </div>
                   <div class="list-row">
                     <span class="preset-badge reasoning-badge">Reasoning</span>
                     <span class="list-title mono">gemma4:26b</span>
-                    <span class="list-meta">temp 0.7 · 256K</span>
-                  </div>
-                  <div class="list-row">
-                    <span class="preset-badge default-badge">Default</span>
-                    <span class="list-title mono">Hermes-4-14B Q4_K_M</span>
-                    <span class="list-meta">temp 0.7 · 40K</span>
+                    <span class="list-meta">temp 0.7 · thinking on</span>
                   </div>
                 </div>
-                <p class="hint">Edit in <code>models.yaml</code>.</p>
               </div>
             </div>
           </section>
@@ -595,7 +581,7 @@
               </div>
               <form id="task-add-form" class="task-add">
                 <input type="text" id="task-add-input" placeholder="What's on your mind? Enter to add" autocomplete="off" />
-                <button type="button" class="btn btn-sm btn-ghost" id="task-sort-btn" title="Let Hermes file it (task, reminder or memory)">Sort it</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="task-sort-btn" title="Let Toby Bot file it (task, reminder or memory)">Sort it</button>
               </form>
               <div class="task-group" id="task-group-now">
                 <div class="task-group-head">Now</div>
@@ -645,20 +631,20 @@
                   </label>
                 </div>
                 <div class="section-head"><h3>Quick capture</h3></div>
-                <p class="hint">Bind this to a key in System Settings &gt; Keyboard &gt; Shortcuts &gt; Add New &gt; Command.</p>
+                <p class="hint">Add this line to <code>~/.config/hypr/bindings.lua</code> to open quick capture with Super + Alt + T. If that key is taken, change it (<code>omarchy menu keybindings --print</code> lists the ones in use).</p>
                 <div class="inline-form">
                   <input type="text" id="capture-command" class="mono" readonly />
                   <button type="button" class="btn btn-ghost" id="copy-capture-cmd">Copy</button>
                   <button type="button" class="btn btn-ghost" id="try-capture-btn">Try it</button>
                 </div>
                 <div class="section-head"><h3>App</h3></div>
-                <div><button type="button" class="btn btn-danger-ghost" id="quit-app-btn">Quit Hermes</button></div>
+                <div><button type="button" class="btn btn-danger-ghost" id="quit-app-btn">Quit Toby Bot</button></div>
               </div>
 
               <div class="prefs-pane" data-pane="tools">
                 <div class="list">
                   <label class="list-row toggle-row">
-                    <span class="list-title">Let Hermes use tools<small>Files, shell, tasks, schedules, memory, git, screen</small></span>
+                    <span class="list-title">Let Toby Bot use tools<small>Files, shell, tasks, schedules, memory, git, screen, apps, media, clipboard, windows, desktop settings</small></span>
                     <span class="switch"><input type="checkbox" data-setting="tools_enabled" /><span class="switch-track"></span></span>
                   </label>
                   <label class="list-row toggle-row">
@@ -692,6 +678,7 @@
                   <button type="button" class="btn btn-ghost" id="stt-download-btn">Download speech model</button>
                 </div>
                 <div class="section-head"><h3>Always allowed</h3></div>
+                <p class="hint">Applies to desktop chats only, not Discord or scheduled runs.</p>
                 <div class="injected-rules-chips" id="always-allowed-chips"></div>
               </div>
 
@@ -734,7 +721,7 @@
               </div>
 
               <div class="prefs-pane" data-pane="library">
-                <p class="hint">Drop notes, PDFs, Word documents, slides and spreadsheets here; Hermes searches them with <code>search_documents</code>.</p>
+                <p class="hint">Drop notes, PDFs, Word documents, slides and spreadsheets here; Toby Bot searches them with <code>search_documents</code>.</p>
                 <div class="list">
                   <label class="list-row toggle-row">
                     <span class="list-title">Folder</span>
@@ -858,7 +845,10 @@
 
   <script src="vendor/xterm.js"></script>
   <script src="vendor/xterm-addon-fit.js"></script>
+  <script src="markdown.js"></script>
+  <script src="slash.js"></script>
   <script type="module" src="main.js"></script>
   <script type="module" src="ide.js"></script>
+  <script type="module" src="home.js"></script>
 </body>
 </html>

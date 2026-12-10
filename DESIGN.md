@@ -7,24 +7,19 @@ raw voice/context private, dispatches heavy coding work out to Claude Code
 and Google Antigravity, notifies over Discord/email, and gets better over
 time by writing down corrections as rules instead of repeating mistakes.
 
-## Status (2026-12-06)
+## Status (2026-12-07)
 
-The build diverged from the original plan: the app is a self-contained Tauri
-app with its own agent loop (`agent.rs`) that talks to Ollama directly with
-native tool calling. It does **not** use Hermes Agent or its TUI gateway, so
-the "Orchestrator", "Custom UI" and "Notifications" rows in the table below
-describe the original plan, not what exists. Naming: the product is Toby Bot,
-but code, data paths (`~/.hermes/`) and the README still say "Hermes". Renaming
-the paths would orphan existing user data, so it needs a migration; deferred.
-
-Local models (`models.yaml`): `gemma4:e4b` (fast), `gemma4:26b` (reasoning),
-`phi4-mini` (light). Hermes 4 14B is no longer the always-on model.
+The app is a self-contained Tauri app with its own agent loop (`agent.rs`) that
+talks to Ollama directly with native tool calling. It does not use Hermes Agent,
+which the original plan was built around. Naming: the product is Toby Bot, but
+code, data paths (`~/.hermes/`) and the README still say "Hermes". Renaming the
+paths would orphan existing user data, so it needs a migration; deferred.
 
 | Phase | State | Evidence / what is missing |
 |---|---|---|
 | 0 Foundation | Done, changed | Ollama chat via own agent loop, not Hermes |
 | 1 Notifications | Partial | `discord.rs`, `cron.rs`, `notify.rs` exist; email not implemented |
-| 2 Voice, local | Built, unverified | faster-whisper STT and Kokoro TTS are local. The `nethogs` traffic audit (`run_monitored_exchange.sh`) has no recorded result, and the script has stale paths |
+| 2 Voice, local | Built, unverified | faster-whisper STT and Kokoro TTS are local. The traffic audit (`run_monitored_exchange.sh`, needs `tcpdump`) has not been run |
 | 3 Dispatch to Claude Code | Built | `dispatch.rs`, stream-json parsing |
 | 4 Dispatch to Antigravity | Built, unverified | `agy` path exists; rate limits and output normalisation not confirmed |
 | 5 Preference learning | Built | `learning.rs` plus `feedback.rs` for coding rules |
@@ -32,7 +27,7 @@ Local models (`models.yaml`): `gemma4:e4b` (fast), `gemma4:26b` (reasoning),
 | 7 Dashboard | Not started | No dashboard view in `index.html` or `main.js`; the Agents tab shows dispatches only |
 | 8 Project Intake Pipeline | Partial, unverified | "New project" view with the five stages and `/intake` command exist; not run end-to-end on a real project |
 
-Tests: `cargo test --lib` passes (37 passed, 6 ignored needing live model or
+Tests: `cargo test --lib` passes (38 passed, 6 ignored needing live model or
 LibreOffice).
 
 ## Hardware
@@ -41,83 +36,66 @@ LibreOffice).
 
 ## Architecture
 
-| Piece | Choice | Why |
+| Piece | Choice | Notes |
 |---|---|---|
-| Orchestrator | [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research, MIT) | Already ships persistent memory, skills, cron+delivery, subagents — build config, not infra |
-| Local model | Hermes 4 14B via Ollama | Fits 12GB VRAM (~9GB at Q4_K_M) with headroom. 70B doesn't fit at usable speed — escalate heavy reasoning to Claude Code/Antigravity instead of forcing it locally |
-| Custom UI | Built against Hermes's **TUI gateway JSON-RPC** protocol | Not ACP (that's for IDE plugins like VS Code/Zed) and not the HTTP API — the TUI gateway is what Hermes built specifically for custom hosts needing sessions, approvals, streaming |
-| Dispatch → Claude Code | `claude -p "<task>" --output-format json`, headless, scripted | Documented, stable feature for exactly this |
-| Dispatch → Antigravity | `agy` CLI / SDK, same pattern | Check account tier's rate limits before relying on it for unattended/background work |
-| Notifications | Hermes's native cron scheduler, Discord + email as delivery targets | Built-in — zero custom code needed |
-| Voice STT | faster-whisper, local | Must be explicitly selected — Hermes defaults toward cloud (Groq/OpenAI) |
-| Voice TTS | Kokoro or NeuTTS, local | **Not** edge-tts — despite the name, it calls a Microsoft cloud endpoint |
-| Preference learning | Extends existing graphify + AGENTS.md convention | One rules file per project; auto-injected into a project's AGENTS.md before dispatch |
-| Dashboard | Reads the dispatch log + rules file | A tab in the custom UI, not a separate build |
-| Model hot-swap | `hermes model` mid-session | Memory lives in Hermes's own persistent store (FTS5-indexed), independent of whichever model is currently backing it — swapping models doesn't lose context |
-| UI aesthetic | Futuristic/professional, Jarvis-style | Real-time audio-reactive meter (Web Audio API `AnalyserNode` → canvas/WebGL) driven by TTS output while speaking, mic input while listening |
+| Orchestrator | Own agent loop (`agent.rs`) over Ollama | Native tool calling; approval policy in `tools.rs` |
+| Local models | `gemma4:e4b` (default), `gemma4:26b` (reasoning), `phi4-mini` (light) | Picked in the app. `models.yaml` is reference only |
+| UI | Tauri 2 + vanilla JS | Chat, Code view, tasks, memory, settings |
+| Dispatch | `claude` or `agy`, headless (`dispatch.rs`) | Runs with `--dangerously-skip-permissions` in the chosen folder |
+| Notifications | Desktop, Discord DM or webhook, speech (`notify.rs`), scheduled by `cron.rs` | Email not implemented |
+| Voice | faster-whisper (STT), Kokoro (TTS), both local | Not edge-tts: it calls a Microsoft cloud endpoint |
+| Preference learning | `learning.rs`, `feedback.rs` | Rules are injected into coding prompts and dispatched agents' AGENTS.md |
+
+Model choice: Google models where possible, otherwise American or European;
+never Chinese models, including fine-tunes of them (Hermes 4 14B is built on
+Qwen3).
+
+## Approvals
+
+File writes, shell commands and dispatches ask first; read-only shell commands
+can run without asking. "Always allow" applies to desktop turns only and is never
+offered for shell commands, whole-file replacements or dispatches. Scheduled runs
+cannot approve anything. Discord turns can approve one action at a time, and only
+when "Allow approvals" is on.
+
+## Starting Ollama
+
+On launch the app runs `ollama serve` itself if nothing answers on port 11434
+(`ollama.rs`) and stops it on quit. Models for that server live in
+`~/.ollama/models`. An Ollama that is already running is used and left alone.
+
+## Desktop abilities
+
+`desktop.rs` gives chat turns six tools: `open`, `media`, `clipboard`, `windows`,
+`desktop_settings` and `find_files`. They use programs Omarchy already ships
+(`wpctl`, `busctl`, `wl-paste`, `hyprctl`, `omarchy-*`). Links, files, closing
+windows, settings changes and clipboard reads ask first; the rest run without
+asking only in desktop chats. They are not offered in incognito.
 
 ## Privacy boundary
 
-Mic → STT → local LLM → TTS never leaves localhost. The only things that
-ever leave the box are explicit dispatch payloads (task text sent to
-Claude Code / Antigravity) — never raw voice, never full conversation
-context.
-
-## Known risk
-
-Long Hermes sessions (reported around the 700K-token mark) can cause memory/
-context bugs, including the agent hallucinating about its own execution
-environment, plus general token waste. Mitigate by pushing heavy work
-through `delegate_task` subagents (isolated context per task) rather than
-one indefinitely long primary session, and treat periodic session resets
-as normal — memory persistence means nothing is lost when you do.
+Mic, speech-to-text, the local model and text-to-speech stay on this machine.
+Data leaves it through dispatched tasks (sent to Claude Code / Antigravity), the
+Discord bot or webhook when configured (replies and notifications), web tools
+when enabled, and model downloads.
 
 ## Project Intake Pipeline
 
-How a new project actually gets kicked off — a chained skill using
-`delegate_task` for each stage, so each one gets a clean context:
+How a new project gets kicked off (the "New project" view and `/intake`):
 
-1. **Brainstorm** — clarifying questions, informed by Hermes's own stored
-   profile/preference memory
-2. **Market research** — web search for comparable existing tools,
-   summarized into the design doc
-3. **Scaffold** — generates AGENTS.md + DESIGN.md + an ordered prompt
-   sequence for the coding agent
-4. **Dispatch** — feeds that sequence to Claude Code / Antigravity in order
-5. **Verify** — runs builds/tests before presenting the result as finished
+1. **Brainstorm**: clarifying questions, informed by stored preference memory
+2. **Market research**: web search for comparable tools, summarised into the design doc
+3. **Scaffold**: AGENTS.md, DESIGN.md and an ordered prompt sequence
+4. **Dispatch**: feed that sequence to Claude Code / Antigravity in order
+5. **Verify**: run builds and tests before presenting the result as finished
 
-Stack-agnostic by design: step 1 picks the language/framework per project
-rather than defaulting to a previous project's stack.
+Stack-agnostic: step 1 picks the language and framework per project.
 
-## Phased build plan
+## Next
 
-Each phase must be verified working before the next starts.
-
-0. **Foundation** — install Hermes, point at local Ollama (`hermes model`).
-   Check: hold a normal conversation in `hermes`.
-1. **Notifications** — `hermes gateway setup` for Discord + email, test
-   one cron job delivering to both. Check: messages actually arrive.
-2. **Voice, verified local** — install voice extras, explicitly configure
-   local STT/TTS (not the cloud defaults). Check: monitor network traffic
-   during a voice exchange (`nethogs`) — confirm nothing leaves the box.
-3. **Dispatch → Claude Code** — Hermes skill wrapping `claude -p`. Check:
-   trigger a trivial task from a text chat message first, isolate the
-   variable before adding voice/Discord.
-4. **Dispatch → Antigravity** — same pattern via `agy`. Check: confirm
-   rate limits for your tier first; normalize its output shape against
-   Claude Code's before the dashboard needs to compare them.
-5. **Preference learning** — skill that catches "never do X" / "always do
-   Y" and writes it to a rules file; auto-inject into AGENTS.md on
-   dispatch. Start manual (you say "remember this") before automating.
-6. **Custom UI** — build last, against the TUI gateway JSON-RPC. Read-only
-   first (chat stream, dispatch log, cron status), then write (send
-   messages, approve/deny tool calls, trigger jobs).
-7. **Dashboard** — a tab in the Phase 6 app over Phase 3–5's existing data.
-8. **Project Intake Pipeline** — the brainstorm→research→scaffold→dispatch→
-   verify chain (see above). Depends on Phases 3–5 already working, since
-   it's orchestration on top of dispatch + rules, not new infrastructure.
-   Check: run it on a small, real project idea end-to-end before trusting
-   it on anything you actually care about.
+1. Run each unverified phase above for real: chat, one dispatch to each agent,
+   voice with the traffic audit, and intake on a small project idea.
+2. Then decide on the dashboard and email.
 
 ## Files, documents and the Code view
 
@@ -147,15 +125,19 @@ Each phase must be verified working before the next starts.
   injected into every coding prompt with the latest corrections as examples, plus AGENTS.md
   for dispatched agents. Rules are visible and editable under Memory > Coding.
 
-## Key decisions already made
-
-- TUI gateway JSON-RPC over ACP for the custom UI
-- Hermes 4 14B as the always-on model; 70B tasks get delegated out, not
-  run locally
-- edge-tts explicitly rejected for TTS despite looking like a local option
-
 ## Open questions
 
 - Email: read/triage, or send-only for notifications?
 - How much scheduler autonomy before a task requires your approval?
-- Is 14B a permanent ceiling, or reassessed if the GPU changes?
+
+## Instant commands
+
+A few exact phrases typed or spoken in the desktop chat run without the model
+(`instant.rs`): open an app, folder or `http` link; play, pause, skip, volume and
+brightness; switch workspace; add or list tasks; reminders and timers. Matching is
+strict, and anything else goes to the model. They need no approval because the user
+typed the command. They are off in incognito chats and when tools are switched off.
+Regenerate on an instant reply sends the same words to the model instead.
+
+Typing `/` in the message box lists every slash command (`slash.js`), and `/help` prints
+them. `/open`, `/volume`, `/remind`, `/timer` and the like run as instant commands.

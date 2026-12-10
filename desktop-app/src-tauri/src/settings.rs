@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, RwLock};
 
-pub const DEFAULT_MODEL: &str = "hf.co/gabriellarson/Hermes-4-14B-GGUF:Q4_K_M";
+pub const DEFAULT_MODEL: &str = "gemma4:e4b";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -124,7 +124,7 @@ pub fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
                 if moved { format!(" It was moved to {} and a fresh one was started.", aside.display()) } else { String::new() }
             );
             eprintln!("{msg}");
-            crate::cron::send_desktop_notification("Hermes data file reset", &msg);
+            crate::cron::send_desktop_notification("Toby Bot data file reset", &msg);
             T::default()
         }
     }

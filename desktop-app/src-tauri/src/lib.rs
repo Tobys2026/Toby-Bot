@@ -2,6 +2,7 @@ pub mod agent;
 pub mod attachments;
 pub mod code;
 pub mod cron;
+pub mod desktop;
 pub mod discord;
 pub mod dispatch;
 pub mod documents;
@@ -11,6 +12,8 @@ pub mod ide;
 pub mod learning;
 pub mod library;
 pub mod notify;
+pub mod instant;
+pub mod ollama;
 pub mod session;
 pub mod settings;
 pub mod tasks;
@@ -468,7 +471,7 @@ fn set_discord_webhook(url: Option<String>) -> Result<(), String> {
 async fn test_discord_webhook(webhook_url: String) -> Result<String, String> {
     cron::send_discord_notification(
         &webhook_url,
-        "Hermes Agent connected successfully! Notifications and scheduled briefing dispatches are active.",
+        "Toby Bot connected successfully! Notifications and scheduled briefing dispatches are active.",
         "System Test",
     )
     .await?;
@@ -503,12 +506,6 @@ async fn get_models() -> Result<Vec<ModelInfo>, String> {
                             "Gemma 4 e4b".to_string()
                         } else if m.name == "gemma4:26b" || m.name.contains("gemma4:26b") {
                             "Gemma 4 26b".to_string()
-                        } else if m.name.contains("Hermes") {
-                            let mut d = "Hermes 4 14B".to_string();
-                            if let Some(ref q) = quant {
-                                d.push_str(&format!(" ({q})"));
-                            }
-                            d
                         } else {
                             let short_name = m.name.rsplit('/').next().unwrap_or(&m.name);
                             if let Some(ref p) = param {
@@ -1188,13 +1185,13 @@ fn discord_invite_url() -> Option<String> {
 
 #[tauri::command]
 async fn discord_test() -> Result<(), String> {
-    discord::dm_owner("Test from Hermes. Notifications will arrive here.").await
+    discord::dm_owner("Test from Toby Bot. Notifications will arrive here.").await
 }
 
 #[tauri::command]
 fn capture_command() -> String {
     std::env::current_exe()
-        .map(|p| format!("{} --capture", p.display()))
+        .map(|p| format!("'{}' --capture", p.display().to_string().replace('\'', r"'\''")))
         .unwrap_or_else(|_| "desktop-app --capture".into())
 }
 
@@ -1221,6 +1218,22 @@ fn close_capture_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("capture") {
         let _ = w.hide();
     }
+}
+
+#[tauri::command]
+async fn start_ollama() -> Result<(), String> {
+    ollama::ensure_running().await
+}
+
+/// A typed command that needs no model, or None to send the text to the model.
+#[tauri::command]
+async fn instant_command(app: AppHandle, text: String) -> Option<String> {
+    instant::run(&app, &text).await
+}
+
+#[tauri::command]
+fn open_web_link(url: String) -> Result<(), String> {
+    desktop::open_web(&url)
 }
 
 #[tauri::command]
@@ -1832,6 +1845,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async {
+                if let Err(e) = ollama::ensure_running().await {
+                    eprintln!("{e}");
+                }
+            });
             cron::start_cron_scheduler(handle.clone());
             tauri::async_runtime::spawn(discord::restart(handle.clone()));
             if std::env::args().any(|a| a == "--capture") {
@@ -1848,10 +1866,13 @@ pub fn run() {
             tauri::WindowEvent::Destroyed if window.label() == "main" => {
                 let state: State<'_, AppState> = window.state();
                 state.cleanup();
+                // The hidden quick capture window would otherwise keep an invisible app running.
+                window.app_handle().exit(0);
             }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            start_ollama,
             ask_ai,
             stop_response,
             resolve_approval,
@@ -1926,6 +1947,8 @@ pub fn run() {
             open_capture_window,
             close_capture_window,
             open_link,
+            open_web_link,
+            instant_command,
             quit_app,
             attach_paths,
             attach_bytes,
@@ -1948,6 +1971,11 @@ pub fn run() {
             ide_record_rewrite,
             ide_language_for
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                ollama::stop();
+            }
+        });
 }

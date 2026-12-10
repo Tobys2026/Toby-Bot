@@ -319,9 +319,6 @@ fn spawn_update_worker(http: Arc<Http>, channel: ChannelId) -> tokio::sync::mpsc
                         content.push_str(&format!("\n{w}"));
                     }
                     let mut buttons = vec![CreateButton::new(format!("hermes:approve:{}", req.id)).label("Approve").style(ButtonStyle::Success)];
-                    if req.can_always {
-                        buttons.push(CreateButton::new(format!("hermes:always:{}", req.id)).label("Always allow").style(ButtonStyle::Secondary));
-                    }
                     buttons.push(CreateButton::new(format!("hermes:deny:{}", req.id)).label("Deny").style(ButtonStyle::Danger));
                     let msg = CreateMessage::new().content(content).components(vec![CreateActionRow::Buttons(buttons)]);
                     let _ = channel.send_message(&*http, msg).await;
@@ -410,13 +407,13 @@ async fn handle_pairing(app: &AppHandle, ctx: &Context, msg: &Message) {
                 p.push(req.clone());
             }
             let _ = app.emit("discord-pair-request", &req);
-            crate::cron::send_desktop_notification("Discord pairing request", &format!("{} wants to pair (code {code}). Approve it in Hermes > Settings > Discord.", req.name));
+            crate::cron::send_desktop_notification("Discord pairing request", &format!("{} wants to pair (code {code}). Approve it in Toby Bot > Settings > Discord.", req.name));
             code
         }
     };
     let _ = msg
         .channel_id
-        .say(&ctx.http, format!("Hi! To pair, open Hermes on your PC and approve the request in Settings > Discord.\nCode: **{code}**"))
+        .say(&ctx.http, format!("Hi! To pair, open Toby Bot on your PC and approve the request in Settings > Discord.\nCode: **{code}**"))
         .await;
 }
 
@@ -675,15 +672,13 @@ async fn handle_button(ctx: &Context, comp: &ComponentInteraction) {
     }
     let decision = match action {
         "approve" => Decision::Approve,
-        "always" => Decision::Always,
         _ => Decision::Deny,
     };
     let delivered = agent::resolve_approval(id, decision, None);
     let verdict = match (delivered, decision) {
         (false, _) => "Expired",
         (true, Decision::Deny) => "Denied",
-        (true, Decision::Always) => "Approved (always)",
-        (true, Decision::Approve) => "Approved",
+        (true, _) => "Approved",
     };
     let original = comp.message.content.clone();
     let _ = comp

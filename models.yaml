@@ -1,3 +1,4 @@
+# Reference only: the desktop app does not read this file.
 models:
   # Fast executor for agent loops, file reading, and command runs
   fast:

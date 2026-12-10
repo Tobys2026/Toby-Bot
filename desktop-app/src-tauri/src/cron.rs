@@ -248,7 +248,7 @@ pub async fn send_discord_notification(webhook_url: &str, content: &str, title: 
         .map_err(|e| e.to_string())?;
 
     let payload = serde_json::json!({
-        "username": "Hermes",
+        "username": "Toby Bot",
         "embeds": [{
             "title": title,
             "description": truncate_chars(content, 3900),
@@ -277,7 +277,7 @@ pub async fn send_discord_notification(webhook_url: &str, content: &str, title: 
 pub fn send_desktop_notification(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
-        let _ = std::process::Command::new("notify-send").args(["-a", "Hermes", &title, &body]).output();
+        let _ = std::process::Command::new("notify-send").args(["-a", "Toby Bot", &title, &body]).output();
     });
 }
 

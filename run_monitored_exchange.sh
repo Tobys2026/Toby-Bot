@@ -1,70 +1,52 @@
 #!/usr/bin/env bash
-set -e
+# Network audit for a voice exchange in the Toby Bot desktop app.
+#
+# Captures all traffic while you talk to the app and lists every address this
+# machine sent packets to. It watches the whole machine, so close browsers and
+# other networked apps first; it cannot tell which program sent a packet.
+#
+# Exit status: 0 nothing left the machine, 1 something did (review the list),
+# 2 inconclusive (nothing was verified).
+set -euo pipefail
 
-VOICE_SCRIPT="/home/admin/Documents/TBA Bot/run_voice_exchange.py"
-chmod +x "$VOICE_SCRIPT"
+inconclusive() { echo "INCONCLUSIVE: $*" >&2; exit 2; }
 
-NETHOGS_LOG="/tmp/nethogs_audit.log"
-TCPDUMP_WLAN_LOG="/tmp/tcpdump_wlan0_audit.log"
-TCPDUMP_LO_LOG="/tmp/tcpdump_lo_audit.log"
+command -v tcpdump >/dev/null || inconclusive "tcpdump is not installed."
+sudo -v || inconclusive "sudo is needed to capture packets."
 
-rm -f "$NETHOGS_LOG" "$TCPDUMP_WLAN_LOG" "$TCPDUMP_LO_LOG"
-
-# Prompt once for sudo (no password stored in this script).
-sudo -v
-
-PIDS=()
-cleanup() {
-    for p in "${PIDS[@]}"; do sudo kill "$p" 2>/dev/null || true; done
+LOG=$(mktemp)
+ERR=$(mktemp)
+PID=""
+stop_capture() {
+    [ -n "$PID" ] || return 0
+    sudo kill "$PID" 2>/dev/null || true
+    wait "$PID" 2>/dev/null || true
+    PID=""
 }
-trap cleanup EXIT
+trap stop_capture EXIT
 
-sudo nethogs -t -d 1 wlan0 > "$NETHOGS_LOG" 2>&1 &
-PIDS+=($!)
-sudo tcpdump -i wlan0 -nn -l > "$TCPDUMP_WLAN_LOG" 2>&1 &
-PIDS+=($!)
-sudo tcpdump -i lo -nn -l port 11434 > "$TCPDUMP_LO_LOG" 2>&1 &
-PIDS+=($!)
-
+sudo tcpdump -i any -nn -l -q >"$LOG" 2>"$ERR" &
+PID=$!
 sleep 2
+capturing() { jobs -rp | grep -qx "$PID"; }
+capturing || inconclusive "capture did not start: $(cat "$ERR")"
 
-echo "=== Running Local Voice Exchange ==="
-"$VOICE_SCRIPT"
-
-echo "=== Stopping Network Monitors ==="
-cleanup
-PIDS=()
-
+read -r -p "Do one voice exchange in the app, wait for the spoken reply, then press Enter. "
 sleep 1
+capturing || inconclusive "capture stopped early: $(cat "$ERR")"
+stop_capture
 
-echo ""
-echo "======================================================================"
-echo "           NETWORK TRAFFIC AUDIT VERIFICATION RESULTS                 "
-echo "======================================================================"
+grep -Eq '(127\.0\.0\.1|::1)\.11434' "$LOG" ||
+    inconclusive "no traffic to Ollama was captured, so no exchange was observed. Log: $LOG"
 
-echo ""
-echo "[1. LOCAL LOOPBACK TRAFFIC (lo: 127.0.0.1:11434 - Hermes <-> Ollama)]"
-LO_PACKETS=$(grep -c "11434" "$TCPDUMP_LO_LOG" || true)
-echo "  Total Ollama loopback packets captured: $LO_PACKETS"
-if [ "$LO_PACKETS" -gt 0 ]; then
-    echo "  Sample local exchange packet:"
-    grep "11434" "$TCPDUMP_LO_LOG" | head -n 2 | sed 's/^/    /'
+# Lines look like: <time> <interface> <In|Out> IP <source> > <destination>: ...
+DESTINATIONS=$(awk '$2 != "lo" && $3 == "Out" && $4 ~ /^IP6?$/ { sub(/:$/, "", $7); print $7 }' "$LOG" | sort | uniq -c | sort -rn)
+
+echo "Full capture: $LOG"
+if [ -z "$DESTINATIONS" ]; then
+    echo "PASS: Ollama was used and no IP packets left this machine."
+    exit 0
 fi
-
-echo ""
-echo "[2. NETHOGS PROCESS AUDIT (wlan0)]"
-# Check if any voice process transferred data
-VOICE_TRAFFIC=$(grep -E "(hermes|kokoro|faster-whisper)" "$NETHOGS_LOG" || true)
-if [ -n "$VOICE_TRAFFIC" ]; then
-    echo "  Traffic detected for voice processes:"
-    echo "$VOICE_TRAFFIC" | sed 's/^/    /'
-else
-    echo "  CONFIRMED: 0 bytes transferred over external network (wlan0) by voice engines."
-fi
-
-echo ""
-echo "[3. PHYSICAL INTERFACE (wlan0) SUMMARY]"
-TOTAL_EXT_PACKETS=$(grep -c "IP" "$TCPDUMP_WLAN_LOG" || true)
-echo "  Total packets on interface during test: $TOTAL_EXT_PACKETS (system background)"
-echo "  (Cloud-endpoint check: inspect $TCPDUMP_WLAN_LOG for traffic to known STT/TTS hosts.)"
-echo "======================================================================"
+echo "REVIEW: packets left this machine (count, address.port):"
+echo "$DESTINATIONS"
+exit 1

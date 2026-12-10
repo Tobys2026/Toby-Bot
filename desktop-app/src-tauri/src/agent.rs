@@ -14,7 +14,7 @@ const MAX_ROUNDS: usize = 12;
 /// something else ran in between.
 const READ_ONLY_TOOLS: &[&str] = &[
     "read_file", "list_dir", "search_files", "code_outline", "read_symbol", "search_history", "search_documents",
-    "git_info", "skills", "web_search", "fetch_url", "transcribe_audio", "outline", "read_lines", "find_in_file",
+    "git_info", "skills", "web_search", "fetch_url", "transcribe_audio", "outline", "read_lines", "find_in_file", "find_files",
 ];
 const APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 /// How long Ollama may stay silent (loading a model, thinking) before the turn gives up.
@@ -107,7 +107,7 @@ impl Observer for DesktopObserver {
             .get_webview_window("main")
             .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
         if !watching {
-            crate::cron::send_desktop_notification("Hermes needs approval", &req.title);
+            crate::cron::send_desktop_notification("Toby Bot needs approval", &req.title);
         }
     }
 }
@@ -153,7 +153,7 @@ pub struct TurnResult {
 /// reasoning model, untouched for models that only support one mode.
 pub fn think_param(model: &str, want: bool) -> Option<bool> {
     let m = model.to_lowercase();
-    if m.contains("gemma4") || m.contains("qwen3") || m.contains("deepseek-r1") || m.contains("gpt-oss") {
+    if m.contains("gemma4") || m.contains("gpt-oss") {
         Some(want)
     } else {
         None
@@ -203,7 +203,7 @@ pub fn base_persona() -> String {
     let home = crate::settings::home_dir();
     match std::fs::read_to_string(home.join(".hermes/SOUL.md")) {
         Ok(c) if !c.trim().is_empty() => c.trim().to_string(),
-        _ => "You are Hermes, the user's personal assistant and technical advisor. Be direct, concise and correct. Never use emojis.".to_string(),
+        _ => "You are Toby Bot, the user's personal assistant and technical advisor. Be direct, concise and correct. Never use emojis.".to_string(),
     }
 }
 
@@ -794,6 +794,8 @@ async fn run_tool(ctx: &ToolCtx, name: &str, args: &Value, observer: &dyn Observ
                         .to_string(),
                 ),
                 _ => {
+                    // Only a desktop approval can grant "Always allow".
+                    let can_always = can_always && ctx.surface == Surface::Desktop;
                     trace.status = "awaiting".into();
                     observer.tool(&trace);
                     let req = ApprovalRequest { id: trace.id.clone(), tool: name.to_string(), title, detail, warning, can_always };
