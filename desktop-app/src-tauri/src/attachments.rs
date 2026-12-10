@@ -673,7 +673,7 @@ fn archive_extract(path: &Path, dest: &Path) -> Result<Extracted, String> {
     let (mut extracted, mut budget) = (0usize, 50_000_000u64);
     for i in 0..zip.len() {
         let Ok(mut entry) = zip.by_index(i) else { continue };
-        let name = entry.name().to_string();
+        let Ok(name) = entry.name().map(|n| n.to_string()) else { continue };
         listing.push(if entry.is_dir() {
             name.clone()
         } else {
