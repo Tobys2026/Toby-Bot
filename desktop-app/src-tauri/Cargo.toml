@@ -46,7 +46,7 @@ tree-sitter-html = "0.23.2"
 calamine = { version = "0.36.1", features = ["dates"] }
 rust_xlsxwriter = "0.99.1"
 pulldown-cmark = "0.13.4"
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
