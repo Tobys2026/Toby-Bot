@@ -1,3 +1,5 @@
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
 pub mod agent;
 pub mod attachments;
 pub mod code;
@@ -9,10 +11,10 @@ pub mod documents;
 pub mod feedback;
 pub mod focus;
 pub mod ide;
+pub mod instant;
 pub mod learning;
 pub mod library;
 pub mod notify;
-pub mod instant;
 pub mod ollama;
 pub mod session;
 pub mod settings;
@@ -194,20 +196,14 @@ fn get_personal_context() -> Result<PersonalContext, String> {
 }
 
 #[tauri::command]
-fn save_personal_context(
-    app: AppHandle,
-    user_profile: Option<String>,
-    agent_memory: Option<String>,
-) -> Result<(), String> {
+fn save_personal_context(app: AppHandle, user_profile: Option<String>, agent_memory: Option<String>) -> Result<(), String> {
     learning::init_memories_if_missing();
     // Only the file being edited is written, so the other one can't be clobbered with a stale copy.
     if let Some(profile) = user_profile {
-        learning::write_memory_file(&learning::get_user_profile_path(), &profile)
-            .map_err(|e| format!("Failed to write USER.md: {e}"))?;
+        learning::write_memory_file(&learning::get_user_profile_path(), &profile).map_err(|e| format!("Failed to write USER.md: {e}"))?;
     }
     if let Some(mem) = agent_memory {
-        learning::write_memory_file(&learning::get_agent_memory_path(), &mem)
-            .map_err(|e| format!("Failed to write MEMORY.md: {e}"))?;
+        learning::write_memory_file(&learning::get_agent_memory_path(), &mem).map_err(|e| format!("Failed to write MEMORY.md: {e}"))?;
     }
 
     let _ = app.emit("context-updated", ());
@@ -215,22 +211,13 @@ fn save_personal_context(
 }
 
 #[tauri::command]
-fn add_personal_fact(
-    app: AppHandle,
-    fact: String,
-    target: Option<String>,
-) -> Result<Vec<String>, String> {
+fn add_personal_fact(app: AppHandle, fact: String, target: Option<String>) -> Result<Vec<String>, String> {
     let t = target.unwrap_or_else(|| "user".to_string());
     learning::append_fact(&app, &fact, &t)
 }
 
 #[tauri::command]
-fn delete_personal_fact(
-    app: AppHandle,
-    index: usize,
-    target: Option<String>,
-    fact: Option<String>,
-) -> Result<Vec<String>, String> {
+fn delete_personal_fact(app: AppHandle, index: usize, target: Option<String>, fact: Option<String>) -> Result<Vec<String>, String> {
     let t = target.unwrap_or_else(|| "user".to_string());
     match fact {
         // The text identifies the entry even if the list changed since the UI rendered it.
@@ -262,11 +249,7 @@ fn learn_rule(app: AppHandle, rule: String, target: Option<String>) -> Result<Ve
 // -------------------------------------------------------------
 
 #[tauri::command]
-fn save_chat_session(
-    session_id: String,
-    title: Option<String>,
-    messages: Vec<ChatMessage>,
-) -> Result<String, String> {
+fn save_chat_session(session_id: String, title: Option<String>, messages: Vec<ChatMessage>) -> Result<String, String> {
     session::save_session(session_id, title, messages)
 }
 
@@ -295,11 +278,7 @@ fn delete_chat_session(session_id: String) -> Result<(), String> {
 // -------------------------------------------------------------
 
 #[tauri::command]
-fn propose_dispatch(
-    tool_name: String,
-    task: String,
-    directory: Option<String>,
-) -> Result<dispatch::ToolProposal, String> {
+fn propose_dispatch(tool_name: String, task: String, directory: Option<String>) -> Result<dispatch::ToolProposal, String> {
     let target_dir = dispatch::resolve_directory(directory)?;
     let rules = dispatch::collect_rules_for_dispatch();
 
@@ -572,11 +551,7 @@ async fn uninstall_model(model: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn install_model(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    model: String,
-) -> Result<String, String> {
+async fn install_model(app: AppHandle, state: State<'_, AppState>, model: String) -> Result<String, String> {
     let clean_model = model.trim().to_string();
     if clean_model.is_empty() {
         return Err("Model name cannot be empty".to_string());
@@ -613,9 +588,40 @@ async fn install_model(
         Ok(r) => {
             if !r.status().is_success() {
                 let err_text = r.text().await.unwrap_or_else(|_| "Failed to initiate pull".to_string());
-                if let Ok(mut lock) = state.pull_in_progress.lock() { *lock = None; }
-                if let Ok(mut lock) = state.pull_abort_sender.lock() { *lock = None; }
-                let _ = app.emit("model-install-progress", ModelInstallProgress {
+                if let Ok(mut lock) = state.pull_in_progress.lock() {
+                    *lock = None;
+                }
+                if let Ok(mut lock) = state.pull_abort_sender.lock() {
+                    *lock = None;
+                }
+                let _ = app.emit(
+                    "model-install-progress",
+                    ModelInstallProgress {
+                        model: clean_model.clone(),
+                        status: "Error".to_string(),
+                        digest: None,
+                        completed: None,
+                        total: None,
+                        percent: None,
+                        done: true,
+                        error: Some(err_text.clone()),
+                    },
+                );
+                return Err(err_text);
+            }
+            r
+        }
+        Err(e) => {
+            if let Ok(mut lock) = state.pull_in_progress.lock() {
+                *lock = None;
+            }
+            if let Ok(mut lock) = state.pull_abort_sender.lock() {
+                *lock = None;
+            }
+            let err_msg = format!("Could not reach Ollama: {e}");
+            let _ = app.emit(
+                "model-install-progress",
+                ModelInstallProgress {
                     model: clean_model.clone(),
                     status: "Error".to_string(),
                     digest: None,
@@ -623,26 +629,9 @@ async fn install_model(
                     total: None,
                     percent: None,
                     done: true,
-                    error: Some(err_text.clone()),
-                });
-                return Err(err_text);
-            }
-            r
-        }
-        Err(e) => {
-            if let Ok(mut lock) = state.pull_in_progress.lock() { *lock = None; }
-            if let Ok(mut lock) = state.pull_abort_sender.lock() { *lock = None; }
-            let err_msg = format!("Could not reach Ollama: {e}");
-            let _ = app.emit("model-install-progress", ModelInstallProgress {
-                model: clean_model.clone(),
-                status: "Error".to_string(),
-                digest: None,
-                completed: None,
-                total: None,
-                percent: None,
-                done: true,
-                error: Some(err_msg.clone()),
-            });
+                    error: Some(err_msg.clone()),
+                },
+            );
             return Err(err_msg);
         }
     };
@@ -788,8 +777,12 @@ async fn install_model(
         }
     }
 
-    if let Ok(mut lock) = state.pull_in_progress.lock() { *lock = None; }
-    if let Ok(mut lock) = state.pull_abort_sender.lock() { *lock = None; }
+    if let Ok(mut lock) = state.pull_in_progress.lock() {
+        *lock = None;
+    }
+    if let Ok(mut lock) = state.pull_abort_sender.lock() {
+        *lock = None;
+    }
 
     Ok(format!("Model '{clean_model}' installed successfully."))
 }
@@ -948,13 +941,21 @@ async fn ask_ai(
         _ => settings::get().model,
     };
 
-    let last_user = messages.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
+    let last_user = messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "user")
+        .map(|m| m.content.clone())
+        .unwrap_or_default();
     // Explicit facts ("my name is…", "always use…") are saved before the reply (never in incognito).
     if learn && !last_user.is_empty() {
         learning::pre_extract_immediate_facts(&app, &last_user);
     }
 
-    let observer = Arc::new(agent::DesktopObserver { app: app.clone(), turn_id: turn_id.clone() });
+    let observer = Arc::new(agent::DesktopObserver {
+        app: app.clone(),
+        turn_id: turn_id.clone(),
+    });
     let opts = agent::TurnOptions {
         model: chosen_model.clone(),
         incognito: is_incognito,
@@ -990,10 +991,10 @@ fn resolve_approval(id: String, decision: agent::Decision, reason: Option<String
     agent::resolve_approval(&id, decision, reason)
 }
 
-/// Reverts a change Hermes made. Reverting is feedback too: the change wasn't wanted.
+/// Reverts a change Toby Bot made. Reverting is feedback too: the change wasn't wanted.
 #[tauri::command]
 fn revert_change(app: AppHandle, id: String, reason: Option<String>) -> Result<String, String> {
-    // Hermes's version is what's on disk now; read it before restoring the original.
+    // Toby Bot's version is what's on disk now; read it before restoring the original.
     let snapshot = tools::checkpoint_snapshot(&id).map(|(path, original)| {
         let changed = std::fs::read_to_string(&path).unwrap_or_default();
         (path, original, changed)
@@ -1040,7 +1041,7 @@ async fn quick_capture(app: AppHandle, text: String) -> Result<String, String> {
     };
     cron::send_desktop_notification(title, &body);
     let _ = app.emit("tasks-updated", ());
-    let _ = app.emit("hermes-notice", serde_json::json!({ "title": title, "body": body }));
+    let _ = app.emit("toby-notice", serde_json::json!({ "title": title, "body": body }));
     reply
 }
 
@@ -1102,10 +1103,21 @@ fn task_add(title: String, due: Option<String>, parent: Option<String>) -> Resul
 }
 
 #[tauri::command]
-fn task_update(id: String, title: Option<String>, status: Option<String>, due: Option<String>, notes: Option<String>) -> Result<tasks::Task, String> {
+fn task_update(
+    id: String,
+    title: Option<String>,
+    status: Option<String>,
+    due: Option<String>,
+    notes: Option<String>,
+) -> Result<tasks::Task, String> {
     tasks::update(
         &id,
-        tasks::TaskPatch { title: title.as_deref(), notes: notes.as_deref(), status: status.as_deref(), due: due.as_deref() },
+        tasks::TaskPatch {
+            title: title.as_deref(),
+            notes: notes.as_deref(),
+            status: status.as_deref(),
+            due: due.as_deref(),
+        },
     )
 }
 
@@ -1278,28 +1290,116 @@ fn show_main(app: &AppHandle) {
 #[tauri::command]
 fn get_voices() -> Vec<VoiceInfo> {
     vec![
-        VoiceInfo { id: "af_heart".into(), name: "Heart (US Female - Default)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_bella".into(), name: "Bella (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_nicole".into(), name: "Nicole (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_sarah".into(), name: "Sarah (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_sky".into(), name: "Sky (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_alloy".into(), name: "Alloy (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "af_jessica".into(), name: "Jessica (US Female)".into(), category: "US Female".into() },
-        VoiceInfo { id: "am_adam".into(), name: "Adam (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_michael".into(), name: "Michael (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_echo".into(), name: "Echo (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_eric".into(), name: "Eric (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_fenrir".into(), name: "Fenrir (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_liam".into(), name: "Liam (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "am_onyx".into(), name: "Onyx (US Male)".into(), category: "US Male".into() },
-        VoiceInfo { id: "bf_alice".into(), name: "Alice (British Female)".into(), category: "British Female".into() },
-        VoiceInfo { id: "bf_emma".into(), name: "Emma (British Female)".into(), category: "British Female".into() },
-        VoiceInfo { id: "bf_isabella".into(), name: "Isabella (British Female)".into(), category: "British Female".into() },
-        VoiceInfo { id: "bf_lily".into(), name: "Lily (British Female)".into(), category: "British Female".into() },
-        VoiceInfo { id: "bm_daniel".into(), name: "Daniel (British Male)".into(), category: "British Male".into() },
-        VoiceInfo { id: "bm_fable".into(), name: "Fable (British Male)".into(), category: "British Male".into() },
-        VoiceInfo { id: "bm_george".into(), name: "George (British Male)".into(), category: "British Male".into() },
-        VoiceInfo { id: "bm_lewis".into(), name: "Lewis (British Male)".into(), category: "British Male".into() },
+        VoiceInfo {
+            id: "af_heart".into(),
+            name: "Heart (US Female - Default)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_bella".into(),
+            name: "Bella (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_nicole".into(),
+            name: "Nicole (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_sarah".into(),
+            name: "Sarah (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_sky".into(),
+            name: "Sky (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_alloy".into(),
+            name: "Alloy (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "af_jessica".into(),
+            name: "Jessica (US Female)".into(),
+            category: "US Female".into(),
+        },
+        VoiceInfo {
+            id: "am_adam".into(),
+            name: "Adam (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_michael".into(),
+            name: "Michael (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_echo".into(),
+            name: "Echo (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_eric".into(),
+            name: "Eric (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_fenrir".into(),
+            name: "Fenrir (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_liam".into(),
+            name: "Liam (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "am_onyx".into(),
+            name: "Onyx (US Male)".into(),
+            category: "US Male".into(),
+        },
+        VoiceInfo {
+            id: "bf_alice".into(),
+            name: "Alice (British Female)".into(),
+            category: "British Female".into(),
+        },
+        VoiceInfo {
+            id: "bf_emma".into(),
+            name: "Emma (British Female)".into(),
+            category: "British Female".into(),
+        },
+        VoiceInfo {
+            id: "bf_isabella".into(),
+            name: "Isabella (British Female)".into(),
+            category: "British Female".into(),
+        },
+        VoiceInfo {
+            id: "bf_lily".into(),
+            name: "Lily (British Female)".into(),
+            category: "British Female".into(),
+        },
+        VoiceInfo {
+            id: "bm_daniel".into(),
+            name: "Daniel (British Male)".into(),
+            category: "British Male".into(),
+        },
+        VoiceInfo {
+            id: "bm_fable".into(),
+            name: "Fable (British Male)".into(),
+            category: "British Male".into(),
+        },
+        VoiceInfo {
+            id: "bm_george".into(),
+            name: "George (British Male)".into(),
+            category: "British Male".into(),
+        },
+        VoiceInfo {
+            id: "bm_lewis".into(),
+            name: "Lewis (British Male)".into(),
+            category: "British Male".into(),
+        },
     ]
 }
 
@@ -1312,7 +1412,7 @@ fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
         let _ = existing.wait();
     }
 
-    let mic_wav = "/dev/shm/hermes_user_mic.wav";
+    let mic_wav = "/dev/shm/tobybot-user_mic.wav";
     if Path::new(mic_wav).exists() {
         let _ = std::fs::remove_file(mic_wav);
     }
@@ -1355,7 +1455,7 @@ async fn stop_recording(state: State<'_, AppState>) -> Result<String, String> {
         }
     }
 
-    let mic_wav = "/dev/shm/hermes_user_mic.wav".to_string();
+    let mic_wav = "/dev/shm/tobybot-user_mic.wav".to_string();
     if !Path::new(&mic_wav).exists() {
         return Err("No recorded audio file found in RAM.".to_string());
     }
@@ -1400,7 +1500,12 @@ fn purge_incognito_ram() -> Result<(), String> {
     if let Ok(entries) = std::fs::read_dir("/dev/shm") {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with("hermes_tts") || name.starts_with("hermes_user_mic") || name.starts_with("hermes_stt_") {
+            if name.starts_with("tobybot-")
+                || name.starts_with("hermes_tts")
+                || name.starts_with("hermes_user_mic")
+                || name.starts_with("hermes_stt_")
+                || name.starts_with("hermes_reply_")
+            {
                 let _ = std::fs::remove_file(e.path());
             }
         }
@@ -1425,10 +1530,21 @@ struct AttachResult {
 async fn attach_paths(paths: Vec<String>, incognito: Option<bool>, vision: Option<bool>) -> Vec<AttachResult> {
     let mut out = Vec::new();
     for p in paths.into_iter().take(10) {
-        let name = Path::new(&p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.clone());
+        let name = Path::new(&p)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| p.clone());
         match attachments::ingest_path(Path::new(&p), incognito.unwrap_or(false), vision.unwrap_or(false)).await {
-            Ok(a) => out.push(AttachResult { name, attachment: Some(a), error: None }),
-            Err(e) => out.push(AttachResult { name, attachment: None, error: Some(e) }),
+            Ok(a) => out.push(AttachResult {
+                name,
+                attachment: Some(a),
+                error: None,
+            }),
+            Err(e) => out.push(AttachResult {
+                name,
+                attachment: None,
+                error: Some(e),
+            }),
         }
     }
     out
@@ -1436,7 +1552,13 @@ async fn attach_paths(paths: Vec<String>, incognito: Option<bool>, vision: Optio
 
 /// A pasted file (base64).
 #[tauri::command]
-async fn attach_bytes(name: String, data: String, mime: Option<String>, incognito: Option<bool>, vision: Option<bool>) -> Result<attachments::Attachment, String> {
+async fn attach_bytes(
+    name: String,
+    data: String,
+    mime: Option<String>,
+    incognito: Option<bool>,
+    vision: Option<bool>,
+) -> Result<attachments::Attachment, String> {
     let bytes = attachments::decode_b64(&data)?;
     attachments::ingest_bytes(&name, &bytes, mime.as_deref(), incognito.unwrap_or(false), vision.unwrap_or(false)).await
 }
@@ -1459,7 +1581,7 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Opens a file Hermes created (a document, an edited file) in the default app.
+/// Opens a file Toby Bot created (a document, an edited file) in the default app.
 #[tauri::command]
 fn open_file(path: String) -> Result<(), String> {
     let p = tools::resolve_path(&path)?;
@@ -1474,7 +1596,13 @@ fn open_file(path: String) -> Result<(), String> {
     #[cfg(not(unix))]
     let executable = false;
     // Never launch anything: only documents and media open this way.
-    if !meta.is_file() || executable || matches!(ext.as_str(), "desktop" | "sh" | "bash" | "run" | "appimage" | "exe" | "bat" | "cmd" | "jar" | "py" | "pl") {
+    if !meta.is_file()
+        || executable
+        || matches!(
+            ext.as_str(),
+            "desktop" | "sh" | "bash" | "run" | "appimage" | "exe" | "bat" | "cmd" | "jar" | "py" | "pl"
+        )
+    {
         return Err("Only documents can be opened this way".into());
     }
     tauri_plugin_opener::open_path(&p, None::<&str>).map_err(|e| e.to_string())
@@ -1488,7 +1616,10 @@ struct SttStatus {
 
 #[tauri::command]
 fn stt_status() -> SttStatus {
-    SttStatus { available: voice::stt_available(), model: settings::get().stt_model }
+    SttStatus {
+        available: voice::stt_available(),
+        model: settings::get().stt_model,
+    }
 }
 
 #[tauri::command]
@@ -1505,7 +1636,11 @@ struct CodingRules {
 
 #[tauri::command]
 fn coding_rules() -> CodingRules {
-    CodingRules { sections: feedback::all_rules(), stats: feedback::stats(), path: feedback::rules_path().to_string_lossy().to_string() }
+    CodingRules {
+        sections: feedback::all_rules(),
+        stats: feedback::stats(),
+        path: feedback::rules_path().to_string_lossy().to_string(),
+    }
 }
 
 #[tauri::command]
@@ -1557,7 +1692,14 @@ struct IdeAskResult {
 
 #[tauri::command]
 async fn ide_ask(app: AppHandle, state: State<'_, AppState>, request: IdeAskRequest) -> Result<IdeAskResult, String> {
-    let IdeAskRequest { buffer, selection, messages, model, turn_id, incognito } = request;
+    let IdeAskRequest {
+        buffer,
+        selection,
+        messages,
+        model,
+        turn_id,
+        incognito,
+    } = request;
     let incognito = incognito.unwrap_or(false);
     let model = model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| settings::get().model);
     let path = match buffer.path.as_deref().filter(|p| !p.is_empty()) {
@@ -1572,7 +1714,12 @@ async fn ide_ask(app: AppHandle, state: State<'_, AppState>, request: IdeAskRequ
     let scope = selection.filter(|(a, b)| *a >= 1 && a <= b).map(|(a, b)| (a, b.min(total)));
     let lang = code::Lang::detect(Some(&buffer.name), buffer.language.as_deref(), &buffer.content);
 
-    let last_user = messages.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
+    let last_user = messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "user")
+        .map(|m| m.content.clone())
+        .unwrap_or_default();
     if !incognito && !last_user.is_empty() {
         ide::learn_from_message(&app, &buffer.id, &buffer.name, buffer.language.as_deref(), &last_user, &model);
     }
@@ -1592,7 +1739,10 @@ async fn ide_ask(app: AppHandle, state: State<'_, AppState>, request: IdeAskRequ
         model: model.clone(),
         turn_id: turn_id.clone(),
     });
-    let observer = Arc::new(agent::DesktopObserver { app: app.clone(), turn_id: turn_id.clone() });
+    let observer = Arc::new(agent::DesktopObserver {
+        app: app.clone(),
+        turn_id: turn_id.clone(),
+    });
     let opts = agent::TurnOptions {
         model,
         incognito,
@@ -1608,7 +1758,12 @@ async fn ide_ask(app: AppHandle, state: State<'_, AppState>, request: IdeAskRequ
         turns.remove(&turn_id);
     }
     let result = result?;
-    Ok(IdeAskResult { reply: result.reply, tools: result.tools, aborted: result.aborted, content: session.text() })
+    Ok(IdeAskResult {
+        reply: result.reply,
+        tools: result.tools,
+        aborted: result.aborted,
+        content: session.text(),
+    })
 }
 
 #[tauri::command]
@@ -1641,14 +1796,25 @@ fn ide_save_file(path: String, content: String) -> Result<(), String> {
 #[tauri::command]
 async fn ide_save_dialog(app: AppHandle, name: String) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_directory(settings::home_dir()).set_file_name(name).blocking_save_file())
-        .await
-        .map_err(|e| e.to_string())?;
+    let picked = tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_directory(settings::home_dir())
+            .set_file_name(name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(picked.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
-async fn ide_diagnostics(name: Option<String>, language: Option<String>, content: String, deep: Option<bool>) -> Result<ide::Diagnostics, String> {
+async fn ide_diagnostics(
+    name: Option<String>,
+    language: Option<String>,
+    content: String,
+    deep: Option<bool>,
+) -> Result<ide::Diagnostics, String> {
     tokio::task::spawn_blocking(move || ide::diagnostics(name.as_deref(), language.as_deref(), &content, deep.unwrap_or(false)))
         .await
         .map_err(|e| e.to_string())
@@ -1664,7 +1830,7 @@ fn ide_run_stop(run_id: String) -> bool {
     ide::stop_run(&run_id)
 }
 
-/// The user changed code Hermes wrote before saving it: a strong hint about how they want it.
+/// The user changed code Toby Bot wrote before saving it: a strong hint about how they want it.
 #[tauri::command]
 fn ide_record_rewrite(app: AppHandle, name: String, language: Option<String>, proposed: String, user_version: String) {
     ide::record_rewrite(&app, &name, language.as_deref(), &proposed, &user_version);
@@ -1680,12 +1846,7 @@ fn ide_language_for(name: String, content: Option<String>) -> String {
 // -------------------------------------------------------------
 
 #[tauri::command]
-fn terminal_start(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
+fn terminal_start(app: AppHandle, state: State<'_, AppState>, cols: u16, rows: u16) -> Result<(), String> {
     let mut master_guard = state.terminal_master.lock().map_err(|e| e.to_string())?;
     let mut writer_guard = state.terminal_writer.lock().map_err(|e| e.to_string())?;
     let mut child_guard = state.terminal_child.lock().map_err(|e| e.to_string())?;
@@ -1724,20 +1885,14 @@ fn terminal_start(
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
 
-    let child = pair
-        .slave
-        .spawn_command(cmd)
-        .map_err(|e| format!("Failed to spawn shell: {e}"))?;
+    let child = pair.slave.spawn_command(cmd).map_err(|e| format!("Failed to spawn shell: {e}"))?;
 
     let mut reader = pair
         .master
         .try_clone_reader()
         .map_err(|e| format!("Failed to clone PTY reader: {e}"))?;
 
-    let writer = pair
-        .master
-        .take_writer()
-        .map_err(|e| format!("Failed to take PTY writer: {e}"))?;
+    let writer = pair.master.take_writer().map_err(|e| format!("Failed to take PTY writer: {e}"))?;
 
     *master_guard = Some(pair.master);
     *writer_guard = Some(writer);
@@ -1779,9 +1934,7 @@ fn terminal_write(state: State<'_, AppState>, data: String) -> Result<(), String
         writer
             .write_all(data.as_bytes())
             .map_err(|e| format!("Failed to write to terminal: {e}"))?;
-        writer
-            .flush()
-            .map_err(|e| format!("Failed to flush terminal: {e}"))?;
+        writer.flush().map_err(|e| format!("Failed to flush terminal: {e}"))?;
         Ok(())
     } else {
         Err("Terminal is not active".to_string())
@@ -1803,12 +1956,7 @@ fn terminal_resize(state: State<'_, AppState>, cols: u16, rows: u16) -> Result<(
 }
 
 #[tauri::command]
-fn terminal_restart(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
+fn terminal_restart(app: AppHandle, state: State<'_, AppState>, cols: u16, rows: u16) -> Result<(), String> {
     {
         let mut child_guard = state.terminal_child.lock().map_err(|e| e.to_string())?;
         if let Some(mut child) = child_guard.take() {

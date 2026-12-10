@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "desktop-app",
+  "productName": "Toby Bot",
   "version": "0.1.0",
-  "identifier": "com.admin.desktop-app",
+  "identifier": "com.tobybot.app",
   "build": {
     "frontendDist": "../src"
   },

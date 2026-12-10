@@ -11,6 +11,11 @@ document.getElementById("form").addEventListener("submit", (e) => {
   invoke("quick_capture", { text }).catch(() => {});
   hide();
 });
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-window.__TAURI__.event.listen("capture-reset", () => { input.value = ""; input.focus(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hide();
+});
+window.__TAURI__.event.listen("capture-reset", () => {
+  input.value = "";
+  input.focus();
+});
 window.addEventListener("focus", () => input.focus());

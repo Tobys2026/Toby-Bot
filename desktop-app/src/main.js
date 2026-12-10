@@ -107,7 +107,7 @@ async function invokeTauri(cmd, args = {}) {
       user_facts: ["Linux RTX 5070 workstation"],
       memory_facts: ["Ollama port 11434"],
       updated_at: new Date().toISOString(),
-      path: "~/.hermes/memories/USER.md",
+      path: "~/.tobybot/memories/USER.md",
     };
   }
   return null;
@@ -812,7 +812,7 @@ function renderCatalogGrid() {
   grid.innerHTML = "";
   RECOMMENDED_CATALOG.forEach((item) => {
     const isInstalled = installedModels.some(
-      (m) => m.name === item.tag || m.name.toLowerCase() === item.tag.toLowerCase()
+      (m) => m.name === item.tag || m.name.toLowerCase() === item.tag.toLowerCase(),
     );
     const isInstalling = activePullModel === item.tag;
 
@@ -836,13 +836,13 @@ function renderCatalogGrid() {
           isInstalling
             ? `<button type="button" class="btn-catalog-install" disabled>Installing…</button>`
             : isInstalled
-            ? `<div style="display: flex; gap: 8px;">
+              ? `<div style="display: flex; gap: 8px;">
                 <span class="btn-catalog-installed">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Installed
                 </span>
                 <button type="button" class="btn-catalog-install" data-tag="${escapeHtml(item.tag)}" data-action="manage">Manage</button>
               </div>`
-            : `<button type="button" class="btn-catalog-install" data-tag="${escapeHtml(item.tag)}" data-action="install">
+              : `<button type="button" class="btn-catalog-install" data-tag="${escapeHtml(item.tag)}" data-action="install">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 Install (${item.size})
               </button>`
@@ -885,7 +885,9 @@ function toggleModelVisibility(modelName) {
   localStorage.setItem("hermes_hidden_models", JSON.stringify(hiddenModels));
   renderModelSelector();
   renderSettingsView();
-  showToastNotification(`Model '${modelName}' is now ${nowHidden ? "hidden from" : "visible in"} the workspace selector`);
+  showToastNotification(
+    `Model '${modelName}' is now ${nowHidden ? "hidden from" : "visible in"} the workspace selector`,
+  );
 }
 
 function openUninstallModal(model) {
@@ -1230,7 +1232,15 @@ async function speak(text) {
 // 3. Navigation Workspaces & View Manager
 // -------------------------------------------------------------
 const VIEW_SECTION = { sessions: "chat", terminal: "code", split: "code", intake: "dispatch", models: "settings" };
-const SECTION_TITLES = { chat: "Chat", code: "Code", tasks: "Tasks", dispatch: "Agents", cron: "Schedules", context: "Memory", settings: "Settings" };
+const SECTION_TITLES = {
+  chat: "Chat",
+  code: "Code",
+  tasks: "Tasks",
+  dispatch: "Agents",
+  cron: "Schedules",
+  context: "Memory",
+  settings: "Settings",
+};
 let currentView = "chat";
 // The editor needs the width, so the sidebar shrinks to icons there unless reopened.
 let sidebarOpenInEditor = false;
@@ -1243,7 +1253,7 @@ function applySidebarState() {
 
 function switchView(view) {
   if (!view) view = "chat";
-  
+
   // Normalize aliases
   if (view === "discord" || view === "prefs") view = "settings";
   if (view === "agents" || view === "subagent" || view === "subagents") view = "dispatch";
@@ -1284,7 +1294,7 @@ function switchView(view) {
     setTimeout(fitTerminal, 60);
     setTimeout(fitTerminal, 250);
   } else if (view === "code") {
-    window.hermesIde?.show();
+    window.tobyIde?.show();
   } else if (view === "cron") {
     renderCronView();
   } else if (view === "dispatch") {
@@ -1625,9 +1635,11 @@ function renderFormattedContent(container, rawText, plain = false) {
       textSpan.textContent = part;
       container.appendChild(textSpan);
     } else {
-      container.appendChild(window.renderMarkdown(part, (url) => {
-        invokeTauri("open_web_link", { url }).catch((e) => showToastNotification(String(e)));
-      }));
+      container.appendChild(
+        window.renderMarkdown(part, (url) => {
+          invokeTauri("open_web_link", { url }).catch((e) => showToastNotification(String(e)));
+        }),
+      );
     }
   }
 }
@@ -1660,7 +1672,7 @@ if (stopResponseBtn) {
 
 function anyOverlayOpen() {
   return ["cmd-palette-modal", "context-modal", "sessions-modal", "uninstall-modal"].some(
-    (id) => document.getElementById(id)?.style.display === "flex"
+    (id) => document.getElementById(id)?.style.display === "flex",
   );
 }
 
@@ -1668,7 +1680,11 @@ window.addEventListener("keydown", (e) => {
   // Esc also closes dialogs, cancels prompt edits and is used inside the terminal (vim, less):
   // only treat it as "stop" when it isn't doing one of those.
   if (e.key !== "Escape" || !isGeneratingAi || anyOverlayOpen()) return;
-  if (e.target instanceof Element && e.target.closest(".xterm, .prompt-editor-container, .monaco-editor, .task-title, #cmd-palette-modal")) return;
+  if (
+    e.target instanceof Element &&
+    e.target.closest(".xterm, .prompt-editor-container, .monaco-editor, .task-title, #cmd-palette-modal")
+  )
+    return;
   e.preventDefault();
   stopResponse();
 });
@@ -1739,7 +1755,8 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
       editBtn.type = "button";
       editBtn.className = "edit-prompt-btn";
       editBtn.title = "Edit this prompt and re-run";
-      editBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> Edit';
+      editBtn.innerHTML =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> Edit';
       editBtn.addEventListener("click", () => {
         startEditingUserPrompt(msgDiv);
       });
@@ -1753,7 +1770,8 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
       const listenBtn = document.createElement("button");
       listenBtn.type = "button";
       listenBtn.className = "speak-msg-btn";
-      listenBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> Listen';
+      listenBtn.innerHTML =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> Listen';
       listenBtn.title = "Play this message with current voice";
       listenBtn.addEventListener("click", () => {
         speak(text);
@@ -1764,7 +1782,8 @@ function appendMessage(role, text, isGenerating = false, extras = {}) {
       regenBtn.type = "button";
       regenBtn.className = "regenerate-msg-btn";
       regenBtn.title = "Regenerate this response with active model";
-      regenBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Regenerate';
+      regenBtn.innerHTML =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Regenerate';
       regenBtn.addEventListener("click", () => {
         regenerateSpecificAssistantTurn(msgDiv);
       });
@@ -1807,7 +1826,8 @@ function startEditingUserPrompt(msgDiv) {
   const saveBtn = document.createElement("button");
   saveBtn.type = "button";
   saveBtn.className = "btn-save-rerun";
-  saveBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Save & Re-run';
+  saveBtn.innerHTML =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Save & Re-run';
 
   actionsWrap.appendChild(cancelBtn);
   actionsWrap.appendChild(saveBtn);
@@ -1896,7 +1916,8 @@ async function regenerateSpecificAssistantTurn(assistantMsgDiv) {
   }
 
   if (!precedingUserEl) return;
-  const userText = precedingUserEl.dataset.rawText || precedingUserEl.querySelector(".message-content")?.textContent || "";
+  const userText =
+    precedingUserEl.dataset.rawText || precedingUserEl.querySelector(".message-content")?.textContent || "";
 
   let userTurnCount = 0;
   for (let i = 0; i < precedingUserIdx; i++) {
@@ -1949,7 +1970,9 @@ async function runInstant(text, shown = text) {
   if (!reply) return false;
   chatInput.value = "";
   appendMessage("user", shown);
-  appendMessage("assistant", reply).querySelector(".message-sender").insertAdjacentHTML("beforeend", '<span class="instant-tag">Instant</span>');
+  appendMessage("assistant", reply)
+    .querySelector(".message-sender")
+    .insertAdjacentHTML("beforeend", '<span class="instant-tag">Instant</span>');
   messages.push({ role: "user", content: shown }, { role: "assistant", content: reply });
   saveCurrentSession();
   if (autoSpeakToggle.checked) speak(reply);
@@ -1971,11 +1994,21 @@ async function sendMessage(text, resend = null) {
   const pictures = resend ? resend.images : pendingImages;
   const images = pictures.map((i) => i.data);
   const imageUrls = pictures.map((i) => i.url);
-  const attachments = (resend ? resend.attachments : pendingAttachments).map(({ id, name, kind, summary }) => ({ id, name, kind, summary }));
+  const attachments = (resend ? resend.attachments : pendingAttachments).map(({ id, name, kind, summary }) => ({
+    id,
+    name,
+    kind,
+    summary,
+  }));
   if (!text && images.length === 0 && attachments.length === 0) return;
   // Not for Regenerate or Edit: those are how to put the same words to the model instead.
   if (!resend && !isIncognito && !images.length && !attachments.length && (await runInstant(text))) return;
-  if (!text) text = attachments.length ? (attachments.length === 1 ? "Here's a file." : "Here are some files.") : "What's in this image?";
+  if (!text)
+    text = attachments.length
+      ? attachments.length === 1
+        ? "Here's a file."
+        : "Here are some files."
+      : "What's in this image?";
   if (!resend) clearAttachments();
   const turnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let finishTurn;
@@ -1994,7 +2027,9 @@ async function sendMessage(text, resend = null) {
 
   // Pictures aren't saved with the chat, so the bubble holds them for a resend.
   appendMessage("user", text, false, { images: imageUrls, attachments }).sentImages = pictures;
-  activeMessages.push(attachments.length ? { role: "user", content: text, attachments } : { role: "user", content: text });
+  activeMessages.push(
+    attachments.length ? { role: "user", content: text, attachments } : { role: "user", content: text },
+  );
 
   const placeholder = appendMessage("assistant", "", true);
   const viz = new SpectrumWaveVisualizer(placeholder.querySelector(".generation-canvas"), placeholder);
@@ -2054,55 +2089,65 @@ async function sendMessage(text, resend = null) {
   if (window.__TAURI__ && window.__TAURI__.event) {
     const listen = window.__TAURI__.event.listen;
     const mine = (e) => e.payload?.turn === turnId;
-    unlisteners.push(await listen("ai-chunk", (e) => {
-      if (!mine(e)) return;
-      const chunk = e.payload.text || "";
-      tokenQueue += chunk;
-      totalTokens += Math.max(1, Math.round(chunk.length / 4));
-      if (tokenPill) tokenPill.textContent = `${totalTokens} tok`;
-      setPhase("Writing");
-      viz.impulse(chunk.length);
-    }));
-    unlisteners.push(await listen("ai-thinking", (e) => {
-      if (!mine(e)) return;
-      setPhase("Thinking");
-      viz.impulse(Math.min(Number(e.payload.len) || 1, 6));
-    }));
-    unlisteners.push(await listen("agent-tool", (e) => {
-      if (!mine(e)) return;
-      const trace = e.payload?.trace;
-      if (!trace) return;
-      setPhase(trace.status === "awaiting" ? "Waiting for you" : "Working");
-      viz.impulse(4);
-      const existing = toolRows.get(trace.id);
-      const row = renderToolRow(trace);
-      if (existing) {
-        const approval = existing.querySelector(".approval-card");
-        if (approval && trace.status !== "awaiting") approval.remove();
-        else if (approval) row.appendChild(approval);
-        existing.replaceWith(row);
-      } else {
-        toolBox.appendChild(row);
-      }
-      toolRows.set(trace.id, row);
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-    }));
-    unlisteners.push(await listen("agent-approval", (e) => {
-      if (!mine(e)) return;
-      const req = e.payload?.request;
-      if (!req) return;
-      const row = toolRows.get(req.id);
-      const card = renderApprovalCard(req);
-      (row || toolBox).appendChild(card);
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-      // The backend sends an OS notification when the window isn't in front.
-    }));
+    unlisteners.push(
+      await listen("ai-chunk", (e) => {
+        if (!mine(e)) return;
+        const chunk = e.payload.text || "";
+        tokenQueue += chunk;
+        totalTokens += Math.max(1, Math.round(chunk.length / 4));
+        if (tokenPill) tokenPill.textContent = `${totalTokens} tok`;
+        setPhase("Writing");
+        viz.impulse(chunk.length);
+      }),
+    );
+    unlisteners.push(
+      await listen("ai-thinking", (e) => {
+        if (!mine(e)) return;
+        setPhase("Thinking");
+        viz.impulse(Math.min(Number(e.payload.len) || 1, 6));
+      }),
+    );
+    unlisteners.push(
+      await listen("agent-tool", (e) => {
+        if (!mine(e)) return;
+        const trace = e.payload?.trace;
+        if (!trace) return;
+        setPhase(trace.status === "awaiting" ? "Waiting for you" : "Working");
+        viz.impulse(4);
+        const existing = toolRows.get(trace.id);
+        const row = renderToolRow(trace);
+        if (existing) {
+          const approval = existing.querySelector(".approval-card");
+          if (approval && trace.status !== "awaiting") approval.remove();
+          else if (approval) row.appendChild(approval);
+          existing.replaceWith(row);
+        } else {
+          toolBox.appendChild(row);
+        }
+        toolRows.set(trace.id, row);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }),
+    );
+    unlisteners.push(
+      await listen("agent-approval", (e) => {
+        if (!mine(e)) return;
+        const req = e.payload?.request;
+        if (!req) return;
+        const row = toolRows.get(req.id);
+        const card = renderApprovalCard(req);
+        (row || toolBox).appendChild(card);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+        // The backend sends an OS notification when the window isn't in front.
+      }),
+    );
   }
   const stopListening = () => unlisteners.forEach((u) => typeof u === "function" && u());
 
   try {
     const result = await invokeTauri("ask_ai", {
-      messages: activeMessages.map(({ role, content, attachments }) => (attachments ? { role, content, attachments } : { role, content })),
+      messages: activeMessages.map(({ role, content, attachments }) =>
+        attachments ? { role, content, attachments } : { role, content },
+      ),
       model: chosenModel,
       incognito: isIncognito,
       images,
@@ -2148,7 +2193,8 @@ async function sendMessage(text, resend = null) {
     const listenBtn = document.createElement("button");
     listenBtn.type = "button";
     listenBtn.className = "speak-msg-btn";
-    listenBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> Listen';
+    listenBtn.innerHTML =
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg> Listen';
     listenBtn.addEventListener("click", () => speak(reply));
     actionsDiv.appendChild(listenBtn);
 
@@ -2156,7 +2202,8 @@ async function sendMessage(text, resend = null) {
     regenBtn.type = "button";
     regenBtn.className = "regenerate-msg-btn";
     regenBtn.title = "Regenerate this response with active model";
-    regenBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Regenerate';
+    regenBtn.innerHTML =
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Regenerate';
     regenBtn.addEventListener("click", () => {
       regenerateSpecificAssistantTurn(placeholder);
     });
@@ -2224,7 +2271,7 @@ function renderToolRow(trace) {
   });
   row.querySelector(".tool-open-code")?.addEventListener("click", () => {
     switchView("code");
-    window.hermesIde?.openPath(trace.file);
+    window.tobyIde?.openPath(trace.file);
   });
   const revertBtn = row.querySelector(".tool-revert");
   if (revertBtn) {
@@ -2307,7 +2354,17 @@ let pendingAttachments = [];
 let visionCache = {};
 
 const KIND_ICON = {
-  audio: "♪", video: "▶", pdf: "PDF", document: "DOC", presentation: "PPT", spreadsheet: "XLS", code: "</>", text: "TXT", archive: "ZIP", image: "IMG", other: "FILE",
+  audio: "♪",
+  video: "▶",
+  pdf: "PDF",
+  document: "DOC",
+  presentation: "PPT",
+  spreadsheet: "XLS",
+  code: "</>",
+  text: "TXT",
+  archive: "ZIP",
+  image: "IMG",
+  other: "FILE",
 };
 
 function renderAttachmentChips(list) {
@@ -2346,7 +2403,9 @@ async function attachPaths(paths) {
   try {
     const results = await invokeTauri("attach_paths", { paths, incognito: isIncognito, vision });
     pendingAttachments = pendingAttachments.filter((a) => !placeholders.includes(a));
-    (results || []).forEach((r) => (r.attachment ? acceptAttachment(r.attachment) : showToastNotification(`${r.name}: ${r.error}`)));
+    (results || []).forEach((r) =>
+      r.attachment ? acceptAttachment(r.attachment) : showToastNotification(`${r.name}: ${r.error}`),
+    );
   } catch (e) {
     pendingAttachments = pendingAttachments.filter((a) => !placeholders.includes(a));
     showToastNotification(String(e));
@@ -2361,7 +2420,8 @@ async function attachFileObject(file) {
   pendingAttachments.push(placeholder);
   renderAttachStrip();
   try {
-    if (file.size > 200 * 1024 * 1024) throw new Error("Files over 200 MB: use the attach button so they're read from disk.");
+    if (file.size > 200 * 1024 * 1024)
+      throw new Error("Files over 200 MB: use the attach button so they're read from disk.");
     const data = await new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(String(r.result).split(",")[1] || "");
@@ -2369,7 +2429,13 @@ async function attachFileObject(file) {
       r.readAsDataURL(file);
     });
     const vision = await modelHasVision(currentActiveModel);
-    const a = await invokeTauri("attach_bytes", { name: file.name || "pasted", data, mime: file.type || null, incognito: isIncognito, vision });
+    const a = await invokeTauri("attach_bytes", {
+      name: file.name || "pasted",
+      data,
+      mime: file.type || null,
+      incognito: isIncognito,
+      vision,
+    });
     pendingAttachments = pendingAttachments.filter((x) => x !== placeholder);
     acceptAttachment(a);
   } catch (e) {
@@ -2500,7 +2566,7 @@ function initAttachments() {
       const paths = e.payload?.paths || [];
       document.getElementById("chat-panel")?.classList.remove("drag-over");
       if (!paths.length) return;
-      if (isVisibleView("code")) window.hermesIde?.openPaths(paths);
+      if (isVisibleView("code")) window.tobyIde?.openPaths(paths);
       else attachPaths(paths);
     });
     ev.listen("tauri://drag-enter", () => {
@@ -2737,69 +2803,6 @@ async function openSession(id) {
   return loaded;
 }
 
-async function openSessionsModal() {
-  const modal = document.getElementById("sessions-modal");
-  const listContainer = document.getElementById("sessions-list-container");
-  if (!modal || !listContainer) return;
-
-  modal.style.display = "flex";
-  listContainer.innerHTML = "<div class='empty-facts-notice'>Loading sessions...</div>";
-
-  try {
-    const list = await invokeTauri("list_chat_sessions");
-    if (!list || list.length === 0) {
-      listContainer.innerHTML = "<div class='empty-facts-notice'>No saved conversations yet. Start chatting to auto-save!</div>";
-      return;
-    }
-
-    listContainer.innerHTML = "";
-    list.forEach(sess => {
-      const item = document.createElement("div");
-      item.className = "session-item";
-      const isCurrent = sess.id === currentSessionId;
-
-      item.innerHTML = `
-        <div class="session-info">
-          <div class="session-title">${isCurrent ? '<span class="status-dot on"></span>' : ''}${escapeHtml(sess.title)}</div>
-          <div class="session-meta"><span>${Number(sess.message_count)} messages</span><span>${escapeHtml(String(sess.updated_at))}</span></div>
-        </div>
-        <div class="session-actions">
-          <button type="button" class="btn-session-load load-sess-btn" data-id="${escapeHtml(sess.id)}">Open</button>
-          <button type="button" class="btn-session-del del-sess-btn" data-id="${escapeHtml(sess.id)}">Delete</button>
-        </div>
-      `;
-      listContainer.appendChild(item);
-    });
-
-    listContainer.querySelectorAll(".load-sess-btn").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const id = btn.dataset.id;
-        try {
-          const loaded = await openSession(id);
-          if (loaded) {
-            modal.style.display = "none";
-            showToastNotification(`Loaded: ${loaded.title}`);
-          }
-        } catch (e) {
-          alert("Failed to load session: " + e);
-        }
-      });
-    });
-
-    listContainer.querySelectorAll(".del-sess-btn").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const id = btn.dataset.id;
-        await deleteSession(id);
-        openSessionsModal();
-        refreshSessionsBadge();
-      });
-    });
-
-  } catch (err) {
-    listContainer.innerHTML = `<div class='empty-facts-notice'>Error loading sessions: ${err}</div>`;
-  }
-}
-
 // -------------------------------------------------------------
 // Interactive Subagent Tool Call & Dispatch Approval Gate
 // -------------------------------------------------------------
@@ -2810,7 +2813,7 @@ function renderDispatchApprovalCard(proposal, targetContainer = null) {
 
   const isClaude = proposal.tool_name.toLowerCase().includes("claude");
   const engineTitle = isClaude ? "Claude Code" : "Antigravity";
-  const rulesListHtml = (proposal.injected_rules || []).map(r => `<li>${escapeHtml(r)}</li>`).join("");
+  const rulesListHtml = (proposal.injected_rules || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("");
 
   card.innerHTML = `
     <div class="dispatch-header">
@@ -2818,7 +2821,7 @@ function renderDispatchApprovalCard(proposal, targetContainer = null) {
         <span class="dispatch-title">Approve task?</span>
         <span class="dispatch-engine-badge">${engineTitle}</span>
       </div>
-      <span class="dispatch-dir-badge">${escapeHtml(proposal.directory || "~/hermes-scratch")}</span>
+      <span class="dispatch-dir-badge">${escapeHtml(proposal.directory || "~/toby-scratch")}</span>
     </div>
 
     <div class="dispatch-task-box">
@@ -2826,7 +2829,9 @@ function renderDispatchApprovalCard(proposal, targetContainer = null) {
       <div style="margin-top: 4px;">${escapeHtml(proposal.task)}</div>
     </div>
 
-    ${proposal.injected_rules && proposal.injected_rules.length > 0 ? `
+    ${
+      proposal.injected_rules && proposal.injected_rules.length > 0
+        ? `
       <div>
         <button type="button" class="dispatch-rules-toggle" id="toggle-rules-${proposal.call_id}">
           <span>${proposal.injected_rules.length} rules attached ▾</span>
@@ -2835,7 +2840,9 @@ function renderDispatchApprovalCard(proposal, targetContainer = null) {
           <ul>${rulesListHtml}</ul>
         </div>
       </div>
-    ` : ''}
+    `
+        : ""
+    }
 
     <div class="dispatch-actions" id="actions-${proposal.call_id}">
       <button type="button" class="btn-dispatch-approve" id="approve-${proposal.call_id}">
@@ -2904,7 +2911,7 @@ async function renderDispatchView() {
       if (!rules || rules.length === 0) {
         chipsContainer.innerHTML = "";
       } else {
-        rules.forEach(r => {
+        rules.forEach((r) => {
           const chip = document.createElement("span");
           chip.className = "rule-chip";
           chip.textContent = r;
@@ -2962,18 +2969,29 @@ function initDispatchView() {
 async function handleLearnCommand(text, target = "memory") {
   chatInput.value = "";
   if (isIncognito) {
-    appendMessage("assistant", "Permanent learning (`/learn`, `/remember`) is disabled while Air-Gapped Incognito Mode is active to prevent disk writes. Toggle Incognito off to save permanent rules.");
+    appendMessage(
+      "assistant",
+      "Permanent learning (`/learn`, `/remember`) is disabled while Air-Gapped Incognito Mode is active to prevent disk writes. Toggle Incognito off to save permanent rules.",
+    );
     return;
   }
   if (!text) {
-    appendMessage("assistant", `Usage: \`/learn <rule or negative constraint>\` to teach Toby Bot a permanent rule for \`MEMORY.md\`, or \`/remember <fact>\` for \`USER.md\`.`);
+    appendMessage(
+      "assistant",
+      `Usage: \`/learn <rule or negative constraint>\` to teach Toby Bot a permanent rule for \`MEMORY.md\`, or \`/remember <fact>\` for \`USER.md\`.`,
+    );
     return;
   }
 
   try {
     await invokeTauri("learn_rule", { rule: text, target });
-    appendMessage("user", `/${target === 'memory' ? 'learn' : 'remember'} ${text}`, false, { local: true });
-    appendMessage("assistant", `Rule saved to \`${target === 'memory' ? 'MEMORY.md' : 'USER.md'}\`: **"${text}"**\nI will adhere to this across all future turns and dispatches.`, false, { local: true });
+    appendMessage("user", `/${target === "memory" ? "learn" : "remember"} ${text}`, false, { local: true });
+    appendMessage(
+      "assistant",
+      `Rule saved to \`${target === "memory" ? "MEMORY.md" : "USER.md"}\`: **"${text}"**\nI will adhere to this across all future turns and dispatches.`,
+      false,
+      { local: true },
+    );
     refreshContextBadge();
     saveCurrentSession();
   } catch (e) {
@@ -2984,7 +3002,10 @@ async function handleLearnCommand(text, target = "memory") {
 async function handleDispatchCommand(arg) {
   chatInput.value = "";
   if (isIncognito) {
-    appendMessage("assistant", "External subagent dispatches are prohibited while Air-Gapped Incognito Mode is active to ensure zero network egress and zero file system modifications.");
+    appendMessage(
+      "assistant",
+      "External subagent dispatches are prohibited while Air-Gapped Incognito Mode is active to ensure zero network egress and zero file system modifications.",
+    );
     return;
   }
   if (!arg) {
@@ -3018,18 +3039,29 @@ async function handleDispatchCommand(arg) {
 /** The plain instant command behind a slash command, or null if it isn't one of those. */
 function instantPhrase(name, arg) {
   switch (name) {
-    case "open": return `open ${arg}`;
-    case "volume": return `volume ${arg}`;
-    case "brightness": return `brightness ${arg}`;
-    case "workspace": return `workspace ${arg}`;
-    case "play": return "play music";
-    case "pause": return "pause";
-    case "next": return "next song";
+    case "open":
+      return `open ${arg}`;
+    case "volume":
+      return `volume ${arg}`;
+    case "brightness":
+      return `brightness ${arg}`;
+    case "workspace":
+      return `workspace ${arg}`;
+    case "play":
+      return "play music";
+    case "pause":
+      return "pause";
+    case "next":
+      return "next song";
     case "mute":
-    case "unmute": return name;
-    case "remind": return /^(in |to )/i.test(arg) ? `remind me ${arg}` : `remind me to ${arg}`;
-    case "timer": return `set a timer for ${/^\d+$/.test(arg) ? `${arg} minutes` : arg}`;
-    default: return null;
+    case "unmute":
+      return name;
+    case "remind":
+      return /^(in |to )/i.test(arg) ? `remind me ${arg}` : `remind me to ${arg}`;
+    case "timer":
+      return `set a timer for ${/^\d+$/.test(arg) ? `${arg} minutes` : arg}`;
+    default:
+      return null;
   }
 }
 
@@ -3038,7 +3070,9 @@ async function runSlashInstant(command, phrase, typed) {
   if (isIncognito) return showToastNotification("Turn incognito off to use this command.");
   if (await runInstant(phrase, typed)) return;
   // Nothing ran: leave the text in the box to be corrected.
-  showToastNotification(command.name === "open" ? "No app or folder by that name." : `Try ${window.slashCommands.usage(command)}`);
+  showToastNotification(
+    command.name === "open" ? "No app or folder by that name." : `Try ${window.slashCommands.usage(command)}`,
+  );
 }
 
 chatForm.addEventListener("submit", (e) => {
@@ -3119,7 +3153,7 @@ chatForm.addEventListener("submit", (e) => {
         const target = installedModels.find(
           (m) =>
             m.name.toLowerCase().includes(arg.toLowerCase()) ||
-            m.display_name.toLowerCase().includes(arg.toLowerCase())
+            m.display_name.toLowerCase().includes(arg.toLowerCase()),
         );
         if (target) {
           switchModelHandler(target.name);
@@ -3229,7 +3263,11 @@ function showLearningToast(fact, target = "memory", category = "") {
   const titleEl = document.getElementById("toast-title");
   if (titleEl) {
     titleEl.textContent =
-      target === "coding" ? `Learned a coding rule${category && category !== "general" ? ` (${category})` : ""}` : target === "memory" ? "Learned a rule" : "Learned about you";
+      target === "coding"
+        ? `Learned a coding rule${category && category !== "general" ? ` (${category})` : ""}`
+        : target === "memory"
+          ? "Learned a rule"
+          : "Learned about you";
   }
   const undoBtn = document.getElementById("toast-undo-btn");
   if (undoBtn) undoBtn.style.display = "";
@@ -3249,14 +3287,21 @@ if (toastUndoBtn) {
     if (!lastLearnedItem) return;
     try {
       if (lastLearnedItem.target === "coding") {
-        await invokeTauri("coding_rule_remove", { section: lastLearnedItem.category || "general", rule: lastLearnedItem.fact });
+        await invokeTauri("coding_rule_remove", {
+          section: lastLearnedItem.category || "general",
+          rule: lastLearnedItem.fact,
+        });
         showToastNotification(`Undone: removed "${lastLearnedItem.fact}"`);
         if (learningToast) learningToast.style.display = "none";
         lastLearnedItem = null;
         renderCodingRules();
         return;
       }
-      await invokeTauri("delete_personal_fact", { index: 0, target: lastLearnedItem.target, fact: lastLearnedItem.fact });
+      await invokeTauri("delete_personal_fact", {
+        index: 0,
+        target: lastLearnedItem.target,
+        fact: lastLearnedItem.fact,
+      });
       showToastNotification(`Undone: Removed "${lastLearnedItem.fact}"`);
       if (learningToast) learningToast.style.display = "none";
       lastLearnedItem = null;
@@ -3379,59 +3424,14 @@ function closeContextModal() {
 }
 
 function switchContextTab(tabName) {
-  document.querySelectorAll(".context-tab").forEach(tab => {
+  document.querySelectorAll(".context-tab").forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.tab === tabName);
   });
-  document.querySelectorAll(".context-tab-pane").forEach(pane => {
+  document.querySelectorAll(".context-tab-pane").forEach((pane) => {
     pane.style.display = pane.id === `pane-${tabName}` ? "flex" : "none";
   });
 
   if (tabName === "raw-editor") fillRawEditor();
-}
-
-async function handleMyContextCommand() {
-  chatInput.value = "";
-
-  appendMessage("user", "/mycontext");
-
-  let factsCount = 0;
-  let memCount = 0;
-  try {
-    const data = await invokeTauri("get_personal_context");
-    if (data) {
-      cachedContext = data;
-      factsCount = data.user_facts?.length || 0;
-      memCount = data.memory_facts?.length || 0;
-    }
-  } catch (e) {
-    console.warn("Could not pre-fetch context stats:", e);
-  }
-
-  const msgDiv = document.createElement("div");
-  msgDiv.className = "message assistant";
-  msgDiv.innerHTML = `
-    <div class="message-sender">Toby Bot</div>
-    <div class="message-content">
-      <div class="inline-context-card">
-        <div class="inline-context-stats">
-          <strong>${factsCount}</strong> facts about you · <strong>${memCount}</strong> rules
-        </div>
-        <button type="button" class="inline-open-btn" id="inspect-context-trigger-btn">Open</button>
-      </div>
-    </div>
-  `;
-  chatContainer.appendChild(msgDiv);
-  chatContainer.scrollTop = chatContainer.scrollHeight;
-
-  const triggerBtn = msgDiv.querySelector("#inspect-context-trigger-btn");
-  if (triggerBtn) {
-    triggerBtn.addEventListener("click", () => {
-      openContextModal();
-    });
-  }
-
-  // Open the interactive inspector modal immediately
-  openContextModal();
 }
 
 function initContextEventListeners() {
@@ -3461,7 +3461,7 @@ function initContextEventListeners() {
     }
   });
 
-  document.querySelectorAll(".context-tab").forEach(tab => {
+  document.querySelectorAll(".context-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       switchContextTab(tab.dataset.tab);
     });
@@ -3613,16 +3613,16 @@ async function renderCronView() {
 
     const openOutputs = new Set(Array.from(grid.querySelectorAll("details[open]"), (d) => d.dataset.id));
     grid.innerHTML = "";
-    config.jobs.forEach(job => {
+    config.jobs.forEach((job) => {
       const card = document.createElement("div");
       card.className = "cron-job-card";
       card.innerHTML = `
         <div class="cron-job-header">
-          <span class="cron-job-title"><span class="status-dot${job.enabled ? ' on' : ''}"></span>${escapeHtml(job.name)}</span>
+          <span class="cron-job-title"><span class="status-dot${job.enabled ? " on" : ""}"></span>${escapeHtml(job.name)}</span>
           <div class="cron-job-actions">
             <button type="button" class="btn-session-load run-job-btn" data-id="${escapeHtml(job.id)}">Run</button>
             <button type="button" class="toggle-job-btn" data-id="${escapeHtml(job.id)}" data-enabled="${job.enabled}">
-              ${job.enabled ? 'Pause' : 'Resume'}
+              ${job.enabled ? "Pause" : "Resume"}
             </button>
             <button type="button" class="btn-session-del del-job-btn" data-id="${escapeHtml(job.id)}">Delete</button>
           </div>
@@ -3631,24 +3631,31 @@ async function renderCronView() {
         <div class="cron-job-meta">
           <span class="kind-tag">${job.kind === "reminder" ? "Reminder" : "Toby Bot"}</span>
           <span>${escapeHtml(describeCronTiming(job))}</span>
-          ${[job.deliver_desktop !== false && "Desktop", job.deliver_discord && "Discord", job.speak && "Speak"].filter(Boolean).map((d) => `<span>${d}</span>`).join("")}
-          <span>Last run ${escapeHtml(job.last_run ? job.last_run.slice(0, 16) : 'never')}</span>
+          ${[job.deliver_desktop !== false && "Desktop", job.deliver_discord && "Discord", job.speak && "Speak"]
+            .filter(Boolean)
+            .map((d) => `<span>${d}</span>`)
+            .join("")}
+          <span>Last run ${escapeHtml(job.last_run ? job.last_run.slice(0, 16) : "never")}</span>
         </div>
-        ${job.last_output ? `
+        ${
+          job.last_output
+            ? `
           <details class="cron-output" data-id="${escapeHtml(job.id)}" ${openOutputs.has(job.id) ? "open" : ""}>
             <summary>Last output</summary>
             <div>${escapeHtml(job.last_output)}</div>
           </details>
-        ` : ''}
+        `
+            : ""
+        }
       `;
       grid.appendChild(card);
     });
 
-    grid.querySelectorAll(".run-job-btn").forEach(btn => {
+    grid.querySelectorAll(".run-job-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         btn.textContent = "Running…";
         try {
-          const out = await invokeTauri("run_cron_job_now", { id: btn.dataset.id });
+          await invokeTauri("run_cron_job_now", { id: btn.dataset.id });
           showToastNotification("Job completed!");
           renderCronView();
         } catch (e) {
@@ -3658,7 +3665,7 @@ async function renderCronView() {
       });
     });
 
-    grid.querySelectorAll(".toggle-job-btn").forEach(btn => {
+    grid.querySelectorAll(".toggle-job-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.id;
         const nowEnabled = btn.dataset.enabled === "true";
@@ -3667,13 +3674,12 @@ async function renderCronView() {
       });
     });
 
-    grid.querySelectorAll(".del-job-btn").forEach(btn => {
+    grid.querySelectorAll(".del-job-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         await invokeTauri("delete_cron_job", { id: btn.dataset.id });
         renderCronView();
       });
     });
-
   } catch (e) {
     console.error("Cron view error:", e);
   }
@@ -3735,9 +3741,12 @@ function initCronEventListeners() {
     document.querySelectorAll("#cron-kind-group [data-kind]").forEach((btn) => {
       btn.addEventListener("click", () => {
         cronKind = btn.dataset.kind;
-        document.querySelectorAll("#cron-kind-group [data-kind]").forEach((b) => b.classList.toggle("active", b === btn));
+        document
+          .querySelectorAll("#cron-kind-group [data-kind]")
+          .forEach((b) => b.classList.toggle("active", b === btn));
         promptLabel.textContent = cronKind === "reminder" ? "Message" : "Ask Toby Bot";
-        promptInput.placeholder = cronKind === "reminder" ? "Stand up and stretch" : "Summarise git status across my projects";
+        promptInput.placeholder =
+          cronKind === "reminder" ? "Stand up and stretch" : "Summarise git status across my projects";
       });
     });
 
@@ -3780,15 +3789,29 @@ function initCronEventListeners() {
 
   const presets = {
     "preset-briefing-btn": {
-      name: "Morning briefing", kind: "prompt", when: "daily", at: "08:30", speak: true,
-      prompt: "Morning briefing. Use the tasks tool to list open tasks, schedule to list reminders, dispatch_status for agent results, and system_status. Then give me the top 3 things for today with the smallest first step for each, and anything due. Mention the PC or agents only if something looks wrong. Under 120 words, no preamble.",
+      name: "Morning briefing",
+      kind: "prompt",
+      when: "daily",
+      at: "08:30",
+      speak: true,
+      prompt:
+        "Morning briefing. Use the tasks tool to list open tasks, schedule to list reminders, dispatch_status for agent results, and system_status. Then give me the top 3 things for today with the smallest first step for each, and anything due. Mention the PC or agents only if something looks wrong. Under 120 words, no preamble.",
     },
     "preset-wrapup-btn": {
-      name: "Evening wrap-up", kind: "prompt", when: "daily", at: "18:00", speak: false,
-      prompt: "Evening wrap-up. Use the tasks tool to see what got done today and what's still open. Celebrate what's done in one line, then suggest the single first thing to start tomorrow. Under 80 words.",
+      name: "Evening wrap-up",
+      kind: "prompt",
+      when: "daily",
+      at: "18:00",
+      speak: false,
+      prompt:
+        "Evening wrap-up. Use the tasks tool to see what got done today and what's still open. Celebrate what's done in one line, then suggest the single first thing to start tomorrow. Under 80 words.",
     },
     "preset-break-btn": {
-      name: "Break", kind: "reminder", when: "every", interval: 60, speak: true,
+      name: "Break",
+      kind: "reminder",
+      when: "every",
+      interval: 60,
+      speak: true,
       prompt: "Stand up, drink some water, look away from the screen for a minute.",
     },
   };
@@ -3798,8 +3821,15 @@ function initCronEventListeners() {
       const discordReady = !!(prefsNow && prefsNow.discord && prefsNow.discord.enabled && prefsNow.discord.owner_id);
       try {
         await invokeTauri("add_cron_job", {
-          name: p.name, prompt: p.prompt, intervalMinutes: p.interval || 60, deliverDiscord: discordReady,
-          kind: p.kind, when: p.when, at: p.at || null, deliverDesktop: true, speak: p.speak,
+          name: p.name,
+          prompt: p.prompt,
+          intervalMinutes: p.interval || 60,
+          deliverDiscord: discordReady,
+          kind: p.kind,
+          when: p.when,
+          at: p.at || null,
+          deliverDesktop: true,
+          speak: p.speak,
         });
         showToastNotification(`${p.name} added${p.at ? ` (${p.at})` : ""}`);
         renderCronView();
@@ -3851,10 +3881,14 @@ function initIntakeWizard() {
     if (!name || !desc) return;
 
     termView.style.display = "flex";
-    termOut.textContent = `=== HERMES PROJECT INTAKE PIPELINE: ${name.toUpperCase()} ===\n`;
+    termOut.textContent = `=== TOBY BOT PROJECT INTAKE PIPELINE: ${name.toUpperCase()} ===\n`;
     const engineLabel = engine.includes("claude") ? "Claude Code" : "Antigravity";
     // One folder name, inside ~/Documents (the backend rejects anything outside home).
-    const folder = name.replace(/[\/\\]+/g, "-").replace(/^\.+/, "").trim() || "project";
+    const folder =
+      name
+        .replace(/[\/\\]+/g, "-")
+        .replace(/^\.+/, "")
+        .trim() || "project";
     const targetDir = `~/Documents/${folder}`;
     const fail = (stage, err) => {
       termOut.textContent += `✗ ${stage} failed: ${err}\n`;
@@ -3868,7 +3902,12 @@ function initIntakeWizard() {
     let plan = "";
     try {
       const bRes = await invokeTauri("ask_ai", {
-        messages: [{ role: "user", content: `Brainstorm the architecture, requirements, risks and a short build plan for the project '${name}': ${desc}` }],
+        messages: [
+          {
+            role: "user",
+            content: `Brainstorm the architecture, requirements, risks and a short build plan for the project '${name}': ${desc}`,
+          },
+        ],
         model: currentActiveModel,
         useTools: false,
         turnId: `intake_${Date.now()}`,
@@ -3931,16 +3970,18 @@ document.querySelectorAll(".speak-msg-btn").forEach((btn) => {
 
 // Header Sessions & New Chat buttons
 const newChatBtn = document.getElementById("new-chat-btn");
-if (newChatBtn) newChatBtn.addEventListener("click", () => {
-  startNewChat();
-  switchView("chat");
-});
+if (newChatBtn)
+  newChatBtn.addEventListener("click", () => {
+    startNewChat();
+    switchView("chat");
+  });
 
 const sessionsPageNewChatBtn = document.getElementById("sessions-page-new-chat-btn");
-if (sessionsPageNewChatBtn) sessionsPageNewChatBtn.addEventListener("click", () => {
-  startNewChat();
-  switchView("chat");
-});
+if (sessionsPageNewChatBtn)
+  sessionsPageNewChatBtn.addEventListener("click", () => {
+    startNewChat();
+    switchView("chat");
+  });
 
 const modalNewChatBtn = document.getElementById("modal-new-chat-btn");
 if (modalNewChatBtn) {
@@ -3975,7 +4016,8 @@ async function renderSessionsView() {
     const list = await invokeTauri("list_chat_sessions");
     refreshSessionsBadge();
     if (!list || list.length === 0) {
-      grid.innerHTML = "<div class='empty-facts-notice'>No saved conversations yet. Start chatting in Chat & Voice to auto-save!</div>";
+      grid.innerHTML =
+        "<div class='empty-facts-notice'>No saved conversations yet. Start chatting in Chat & Voice to auto-save!</div>";
       return;
     }
 
@@ -3985,14 +4027,15 @@ async function renderSessionsView() {
         grid.innerHTML = "<div class='empty-facts-notice'>No conversations found.</div>";
         return;
       }
-      items.forEach(sess => {
+      items.forEach((sess) => {
         const card = document.createElement("div");
         card.className = "session-full-card" + (sess.id === currentSessionId ? " active-session" : "");
-        const preview = sess.preview || (sess.messages && sess.messages[0] ? sess.messages[0].content : "Conversation session");
+        const preview =
+          sess.preview || (sess.messages && sess.messages[0] ? sess.messages[0].content : "Conversation session");
 
         card.innerHTML = `
           <div class="session-full-header">
-            <span class="session-full-title">${sess.id === currentSessionId ? '<span class="status-dot on"></span>' : ''}${escapeHtml(sess.title || "Untitled")}</span>
+            <span class="session-full-title">${sess.id === currentSessionId ? '<span class="status-dot on"></span>' : ""}${escapeHtml(sess.title || "Untitled")}</span>
             <div class="session-full-actions">
               <button type="button" class="btn-session-load open-full-sess-btn" data-id="${escapeHtml(sess.id)}">Open</button>
               <button type="button" class="btn-session-del del-full-sess-btn" data-id="${escapeHtml(sess.id)}">Delete</button>
@@ -4004,7 +4047,7 @@ async function renderSessionsView() {
         grid.appendChild(card);
       });
 
-      grid.querySelectorAll(".open-full-sess-btn").forEach(btn => {
+      grid.querySelectorAll(".open-full-sess-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.dataset.id;
           try {
@@ -4019,7 +4062,7 @@ async function renderSessionsView() {
         });
       });
 
-      grid.querySelectorAll(".del-full-sess-btn").forEach(btn => {
+      grid.querySelectorAll(".del-full-sess-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           if (!confirm("Are you sure you want to delete this conversation?")) return;
           try {
@@ -4042,9 +4085,8 @@ async function renderSessionsView() {
         if (!q) {
           renderList(list);
         } else {
-          const filtered = list.filter(s =>
-            (s.title && s.title.toLowerCase().includes(q)) ||
-            (s.preview && s.preview.toLowerCase().includes(q))
+          const filtered = list.filter(
+            (s) => (s.title && s.title.toLowerCase().includes(q)) || (s.preview && s.preview.toLowerCase().includes(q)),
           );
           renderList(filtered);
         }
@@ -4155,7 +4197,9 @@ async function renderCodingRules() {
       card.innerHTML = `<div class="fact-content-wrap"><span class="fact-bullet">•</span><span class="fact-text"></span></div><button class="fact-delete-btn" title="Delete this rule">✕</button>`;
       card.querySelector(".fact-text").textContent = rule;
       card.querySelector(".fact-delete-btn").addEventListener("click", async () => {
-        await invokeTauri("coding_rule_remove", { section: sec.section, rule }).catch((e) => showToastNotification(String(e)));
+        await invokeTauri("coding_rule_remove", { section: sec.section, rule }).catch((e) =>
+          showToastNotification(String(e)),
+        );
         renderCodingRules();
       });
       list.appendChild(card);
@@ -4174,28 +4218,205 @@ function initCommandPalette() {
   const sidebarBtn = document.getElementById("sidebar-quick-cmd-btn");
 
   const commands = [
-    { id: "chat", title: "Chat", sub: "Flagship conversation, Kokoro TTS, faster-whisper STT", category: "Workspaces", icon: "💬", kbd: "Alt+1", run: () => switchView("chat") },
-    { id: "terminal", title: "Terminal", sub: "Interactive bash session with quick actions", category: "Workspaces", icon: "💻", kbd: "Alt+2", run: () => switchView("terminal") },
-    { id: "split", title: "Split view", sub: "Side-by-side Chat and Terminal for multitasking", category: "Workspaces", icon: "🔲", kbd: "Alt+3", run: () => switchView("split") },
-    { id: "code", title: "Code", sub: "Editor with an assistant that fixes code through changes you review", category: "Workspaces", icon: "", kbd: "Alt+E", run: () => switchView("code") },
-    { id: "intake", title: "Intake", sub: "5-stage autonomous orchestrator: Brainstorm → Verify", category: "Workspaces", icon: "🚀", kbd: "Alt+4", run: () => switchView("intake") },
-    { id: "dispatch", title: "Agents", sub: "Claude Code & Antigravity task delegation with rule injection", category: "Workspaces", icon: "⚡", kbd: "Alt+5", run: () => switchView("dispatch") },
-    { id: "cron", title: "Schedules", sub: "Background cron automation & webhook alerts", category: "Workspaces", icon: "⏱️", kbd: "Alt+6", run: () => switchView("cron") },
-    { id: "context", title: "Memory", sub: "USER.md profile, MEMORY.md rules, and soul directives", category: "Workspaces", icon: "🧠", kbd: "Alt+7", run: () => switchView("context") },
-    { id: "models", title: "Models", sub: "Ollama weights, Hugging Face GGUF catalog & RTX 5070 dynamics", category: "Workspaces", icon: "📦", kbd: "Alt+8", run: () => switchView("models") },
-    { id: "sessions", title: "History", sub: "View, restore, and manage past chat sessions", category: "Workspaces", icon: "🗂️", kbd: "Alt+9", run: () => switchView("sessions") },
-    { id: "tasks", title: "Tasks", sub: "To-do list", category: "Workspaces", icon: "", kbd: "Alt+0", run: () => switchView("tasks") },
-    { id: "settings", title: "Settings", sub: "Tools, Discord, library, background", category: "Workspaces", icon: "", run: () => switchView("settings") },
-    { id: "discord", title: "Discord", sub: "Connect, pair, notifications", category: "Workspaces", icon: "", run: () => { switchView("settings"); showPrefsPane("discord"); } },
-    { id: "capture", title: "Quick capture", sub: "Jot a task, reminder or note", category: "Actions", icon: "", run: () => invokeTauri("open_capture_window") },
-    { id: "focus", title: "Start 25 min focus", sub: "Focus timer with check-ins", category: "Actions", icon: "", run: () => invokeTauri("focus_start", { task: "Focus block", minutes: 25, checkinMinutes: 10 }) },
-    { id: "undo", title: "Undo last exchange", sub: "Remove the last question and answer", category: "Actions", icon: "", run: () => undoLastTurn() },
-    { id: "new-chat", title: "New chat", sub: "Clear context and start a clean session", category: "Actions", icon: "✨", run: () => { startNewChat(); switchView("chat"); } },
-    { id: "incognito", title: "Toggle incognito", sub: "Air-gapped volatile RAM buffer with zero disk/network egress", category: "Actions", icon: "🔒", run: () => toggleIncognitoMode() },
-    { id: "burn", title: "Burn incognito session", sub: "Immediately scrub volatile memory and wipe conversation", category: "Actions", icon: "🔥", run: () => burnIncognitoSession(true) },
-    { id: "clear-term", title: "Clear terminal", sub: "Wipe terminal scrollback buffer", category: "Actions", icon: "🧹", run: () => { document.getElementById("term-clear-btn")?.click(); switchView("terminal"); } },
-    { id: "restart-shell", title: "Restart shell", sub: "Respawn interactive bash PTY process", category: "Actions", icon: "🔄", run: () => { document.getElementById("term-restart-btn")?.click(); switchView("terminal"); } },
-    { id: "refresh-models", title: "Refresh models", sub: "Reload installed local models from daemon", category: "Actions", icon: "🔄", run: () => loadModels() }
+    {
+      id: "chat",
+      title: "Chat",
+      sub: "Flagship conversation, Kokoro TTS, faster-whisper STT",
+      category: "Workspaces",
+      icon: "💬",
+      kbd: "Alt+1",
+      run: () => switchView("chat"),
+    },
+    {
+      id: "terminal",
+      title: "Terminal",
+      sub: "Interactive bash session with quick actions",
+      category: "Workspaces",
+      icon: "💻",
+      kbd: "Alt+2",
+      run: () => switchView("terminal"),
+    },
+    {
+      id: "split",
+      title: "Split view",
+      sub: "Side-by-side Chat and Terminal for multitasking",
+      category: "Workspaces",
+      icon: "🔲",
+      kbd: "Alt+3",
+      run: () => switchView("split"),
+    },
+    {
+      id: "code",
+      title: "Code",
+      sub: "Editor with an assistant that fixes code through changes you review",
+      category: "Workspaces",
+      icon: "",
+      kbd: "Alt+E",
+      run: () => switchView("code"),
+    },
+    {
+      id: "intake",
+      title: "Intake",
+      sub: "5-stage autonomous orchestrator: Brainstorm → Verify",
+      category: "Workspaces",
+      icon: "🚀",
+      kbd: "Alt+4",
+      run: () => switchView("intake"),
+    },
+    {
+      id: "dispatch",
+      title: "Agents",
+      sub: "Claude Code & Antigravity task delegation with rule injection",
+      category: "Workspaces",
+      icon: "⚡",
+      kbd: "Alt+5",
+      run: () => switchView("dispatch"),
+    },
+    {
+      id: "cron",
+      title: "Schedules",
+      sub: "Background cron automation & webhook alerts",
+      category: "Workspaces",
+      icon: "⏱️",
+      kbd: "Alt+6",
+      run: () => switchView("cron"),
+    },
+    {
+      id: "context",
+      title: "Memory",
+      sub: "USER.md profile, MEMORY.md rules, and soul directives",
+      category: "Workspaces",
+      icon: "🧠",
+      kbd: "Alt+7",
+      run: () => switchView("context"),
+    },
+    {
+      id: "models",
+      title: "Models",
+      sub: "Ollama weights, Hugging Face GGUF catalog & RTX 5070 dynamics",
+      category: "Workspaces",
+      icon: "📦",
+      kbd: "Alt+8",
+      run: () => switchView("models"),
+    },
+    {
+      id: "sessions",
+      title: "History",
+      sub: "View, restore, and manage past chat sessions",
+      category: "Workspaces",
+      icon: "🗂️",
+      kbd: "Alt+9",
+      run: () => switchView("sessions"),
+    },
+    {
+      id: "tasks",
+      title: "Tasks",
+      sub: "To-do list",
+      category: "Workspaces",
+      icon: "",
+      kbd: "Alt+0",
+      run: () => switchView("tasks"),
+    },
+    {
+      id: "settings",
+      title: "Settings",
+      sub: "Tools, Discord, library, background",
+      category: "Workspaces",
+      icon: "",
+      run: () => switchView("settings"),
+    },
+    {
+      id: "discord",
+      title: "Discord",
+      sub: "Connect, pair, notifications",
+      category: "Workspaces",
+      icon: "",
+      run: () => {
+        switchView("settings");
+        showPrefsPane("discord");
+      },
+    },
+    {
+      id: "capture",
+      title: "Quick capture",
+      sub: "Jot a task, reminder or note",
+      category: "Actions",
+      icon: "",
+      run: () => invokeTauri("open_capture_window"),
+    },
+    {
+      id: "focus",
+      title: "Start 25 min focus",
+      sub: "Focus timer with check-ins",
+      category: "Actions",
+      icon: "",
+      run: () => invokeTauri("focus_start", { task: "Focus block", minutes: 25, checkinMinutes: 10 }),
+    },
+    {
+      id: "undo",
+      title: "Undo last exchange",
+      sub: "Remove the last question and answer",
+      category: "Actions",
+      icon: "",
+      run: () => undoLastTurn(),
+    },
+    {
+      id: "new-chat",
+      title: "New chat",
+      sub: "Clear context and start a clean session",
+      category: "Actions",
+      icon: "✨",
+      run: () => {
+        startNewChat();
+        switchView("chat");
+      },
+    },
+    {
+      id: "incognito",
+      title: "Toggle incognito",
+      sub: "Air-gapped volatile RAM buffer with zero disk/network egress",
+      category: "Actions",
+      icon: "🔒",
+      run: () => toggleIncognitoMode(),
+    },
+    {
+      id: "burn",
+      title: "Burn incognito session",
+      sub: "Immediately scrub volatile memory and wipe conversation",
+      category: "Actions",
+      icon: "🔥",
+      run: () => burnIncognitoSession(true),
+    },
+    {
+      id: "clear-term",
+      title: "Clear terminal",
+      sub: "Wipe terminal scrollback buffer",
+      category: "Actions",
+      icon: "🧹",
+      run: () => {
+        document.getElementById("term-clear-btn")?.click();
+        switchView("terminal");
+      },
+    },
+    {
+      id: "restart-shell",
+      title: "Restart shell",
+      sub: "Respawn interactive bash PTY process",
+      category: "Actions",
+      icon: "🔄",
+      run: () => {
+        document.getElementById("term-restart-btn")?.click();
+        switchView("terminal");
+      },
+    },
+    {
+      id: "refresh-models",
+      title: "Refresh models",
+      sub: "Reload installed local models from daemon",
+      category: "Actions",
+      icon: "🔄",
+      run: () => loadModels(),
+    },
   ];
 
   let selectedIndex = 0;
@@ -4220,7 +4441,8 @@ function initCommandPalette() {
     resultsContainer.innerHTML = "";
 
     if (items.length === 0) {
-      resultsContainer.innerHTML = "<div class='empty-facts-notice' style='padding: 20px;'>No matching tools or actions found.</div>";
+      resultsContainer.innerHTML =
+        "<div class='empty-facts-notice' style='padding: 20px;'>No matching tools or actions found.</div>";
       return;
     }
 
@@ -4240,7 +4462,7 @@ function initCommandPalette() {
         <div class="cmd-item-info">
           <span class="cmd-item-title">${escapeHtml(item.title)}</span>
         </div>
-        ${item.kbd ? `<kbd class="cmd-item-kbd">${escapeHtml(item.kbd)}</kbd>` : ''}
+        ${item.kbd ? `<kbd class="cmd-item-kbd">${escapeHtml(item.kbd)}</kbd>` : ""}
       `;
       el.addEventListener("click", () => {
         closePalette();
@@ -4269,10 +4491,11 @@ function initCommandPalette() {
       if (!q) {
         renderResults(commands);
       } else {
-        const filtered = commands.filter(c =>
-          c.title.toLowerCase().includes(q) ||
-          c.sub.toLowerCase().includes(q) ||
-          c.category.toLowerCase().includes(q)
+        const filtered = commands.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.sub.toLowerCase().includes(q) ||
+            c.category.toLowerCase().includes(q),
         );
         renderResults(filtered);
       }
@@ -4334,18 +4557,40 @@ function initCommandPalette() {
 
     // Alt + Numbers for quick view switching
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
-      if (e.key === "1") { e.preventDefault(); switchView("chat"); }
-      else if (e.key === "2") { e.preventDefault(); switchView("terminal"); }
-      else if (e.key === "3") { e.preventDefault(); switchView("split"); }
-      else if (e.key === "4") { e.preventDefault(); switchView("intake"); }
-      else if (e.key === "5") { e.preventDefault(); switchView("dispatch"); }
-      else if (e.key === "6") { e.preventDefault(); switchView("cron"); }
-      else if (e.key === "7") { e.preventDefault(); switchView("context"); }
-      else if (e.key === "8") { e.preventDefault(); switchView("models"); }
-      else if (e.key === "9") { e.preventDefault(); switchView("sessions"); }
-      else if (e.key === "0") { e.preventDefault(); switchView("tasks"); }
-      else if (e.key.toLowerCase() === "e") { e.preventDefault(); switchView("code"); }
-      else if (e.key.toLowerCase() === "b") {
+      if (e.key === "1") {
+        e.preventDefault();
+        switchView("chat");
+      } else if (e.key === "2") {
+        e.preventDefault();
+        switchView("terminal");
+      } else if (e.key === "3") {
+        e.preventDefault();
+        switchView("split");
+      } else if (e.key === "4") {
+        e.preventDefault();
+        switchView("intake");
+      } else if (e.key === "5") {
+        e.preventDefault();
+        switchView("dispatch");
+      } else if (e.key === "6") {
+        e.preventDefault();
+        switchView("cron");
+      } else if (e.key === "7") {
+        e.preventDefault();
+        switchView("context");
+      } else if (e.key === "8") {
+        e.preventDefault();
+        switchView("models");
+      } else if (e.key === "9") {
+        e.preventDefault();
+        switchView("sessions");
+      } else if (e.key === "0") {
+        e.preventDefault();
+        switchView("tasks");
+      } else if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        switchView("code");
+      } else if (e.key.toLowerCase() === "b") {
         e.preventDefault();
         document.getElementById("sidebar-toggle-btn")?.click();
       }
@@ -4446,9 +4691,13 @@ function taskRow(t, isChild) {
     <span class="task-title" title="Double-click to rename">${escapeHtml(t.title)}</span>
     ${t.due ? `<span class="task-due">${escapeHtml(t.due)}</span>` : ""}
     <div class="task-actions">
-      ${t.status !== "done" ? `<button type="button" data-act="now">${t.status === "doing" ? "Later" : "Now"}</button>
+      ${
+        t.status !== "done"
+          ? `<button type="button" data-act="now">${t.status === "doing" ? "Later" : "Now"}</button>
       <button type="button" data-act="focus">Focus</button>
-      <button type="button" data-act="split">Break down</button>` : ""}
+      <button type="button" data-act="split">Break down</button>`
+          : ""
+      }
       <button type="button" data-act="del" title="Delete">✕</button>
     </div>
   `;
@@ -4464,8 +4713,14 @@ function taskRow(t, isChild) {
     document.getSelection()?.selectAllChildren(title);
   });
   title.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); title.blur(); }
-    if (e.key === "Escape") { title.textContent = t.title; title.blur(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      title.blur();
+    }
+    if (e.key === "Escape") {
+      title.textContent = t.title;
+      title.blur();
+    }
   });
   title.addEventListener("blur", async () => {
     if (title.contentEditable !== "true") return;
@@ -4489,7 +4744,9 @@ function taskRow(t, isChild) {
         renderTasksView();
       } else if (act === "split") {
         switchView("chat");
-        sendMessage(`Break the task "${t.title}" (id ${t.id}) into 3 to 6 small, concrete next actions. Add each one as a subtask with the tasks tool (parent_id ${t.id}). Keep each under 10 words, then list them back to me.`);
+        sendMessage(
+          `Break the task "${t.title}" (id ${t.id}) into 3 to 6 small, concrete next actions. Add each one as a subtask with the tasks tool (parent_id ${t.id}). Keep each under 10 words, then list them back to me.`,
+        );
       }
     });
   });
@@ -4504,7 +4761,11 @@ async function renderTasksView() {
     return;
   }
   refreshTasksBadge(tasks);
-  const groups = { doing: document.getElementById("tasks-now"), todo: document.getElementById("tasks-next"), done: document.getElementById("tasks-done") };
+  const groups = {
+    doing: document.getElementById("tasks-now"),
+    todo: document.getElementById("tasks-next"),
+    done: document.getElementById("tasks-done"),
+  };
   if (!groups.todo) return;
   Object.values(groups).forEach((g) => (g.innerHTML = ""));
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -4546,7 +4807,9 @@ function initTasksView() {
     if (!text) return input.focus();
     input.value = "";
     showToastNotification("Filing it…");
-    invokeTauri("quick_capture", { text }).then(renderTasksView).catch((e) => showToastNotification(String(e)));
+    invokeTauri("quick_capture", { text })
+      .then(renderTasksView)
+      .catch((e) => showToastNotification(String(e)));
   });
   document.getElementById("tasks-clear-done-btn")?.addEventListener("click", async () => {
     await invokeTauri("tasks_clear_done");
@@ -4571,7 +4834,9 @@ function setPath(obj, path, value) {
 }
 
 function showPrefsPane(name) {
-  document.querySelectorAll("#prefs-tabs [data-pane]").forEach((b) => b.classList.toggle("active", b.dataset.pane === name));
+  document
+    .querySelectorAll("#prefs-tabs [data-pane]")
+    .forEach((b) => b.classList.toggle("active", b.dataset.pane === name));
   document.querySelectorAll(".prefs-pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === name));
   if (name === "discord") renderDiscordPane();
   if (name === "library") renderLibraryStatus();
@@ -4648,9 +4913,13 @@ function updateDiscordIndicators(status) {
   if (line && text) {
     line.querySelector(".status-dot").className = `status-dot ${cls}`;
     text.textContent =
-      state === "connected" ? `Connected as ${status.bot_name || "bot"}` :
-      state === "connecting" ? "Connecting…" :
-      state === "error" ? status.error || "Error" : "Off";
+      state === "connected"
+        ? `Connected as ${status.bot_name || "bot"}`
+        : state === "connecting"
+          ? "Connecting…"
+          : state === "error"
+            ? status.error || "Error"
+            : "Off";
     line.classList.toggle("is-error", state === "error");
   }
 }
@@ -4770,7 +5039,9 @@ function initPrefsView() {
     renderDiscordPane();
   });
 
-  document.getElementById("library-open-btn")?.addEventListener("click", () => invokeTauri("open_link", { target: "library" }));
+  document
+    .getElementById("library-open-btn")
+    ?.addEventListener("click", () => invokeTauri("open_link", { target: "library" }));
   document.getElementById("library-reindex-btn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -4813,10 +5084,12 @@ function renderFocus() {
 
 function initFocus() {
   document.getElementById("focus-stop-btn")?.addEventListener("click", () => invokeTauri("focus_stop"));
-  invokeTauri("focus_status").then((s) => {
-    focusState = s;
-    renderFocus();
-  }).catch(() => {});
+  invokeTauri("focus_status")
+    .then((s) => {
+      focusState = s;
+      renderFocus();
+    })
+    .catch(() => {});
 }
 
 // -------------------------------------------------------------
@@ -4875,7 +5148,9 @@ async function renderDispatchJobs() {
       details.open = true;
       loadLog();
     }
-    card.querySelector(".job-cancel")?.addEventListener("click", () => invokeTauri("cancel_dispatch_job", { id: j.id }));
+    card
+      .querySelector(".job-cancel")
+      ?.addEventListener("click", () => invokeTauri("cancel_dispatch_job", { id: j.id }));
     list.appendChild(card);
   }
 }
@@ -4886,9 +5161,11 @@ async function renderDispatchJobs() {
 function initAgentEvents() {
   const ev = window.__TAURI__?.event;
   if (!ev) return;
-  ev.listen("hermes-notice", (e) => {
+  ev.listen("toby-notice", (e) => {
     const { title, body } = e.payload || {};
-    const short = String(body || "").replace(/\s+/g, " ").slice(0, 140);
+    const short = String(body || "")
+      .replace(/\s+/g, " ")
+      .slice(0, 140);
     showToastNotification(short ? `${title}: ${short}` : title);
   });
   ev.listen("tasks-updated", () => (isVisibleView("tasks") ? renderTasksView() : refreshTasksBadge()));
@@ -4915,7 +5192,9 @@ function initAgentEvents() {
   });
   ev.listen("dispatch-update", scheduleJobsRender);
   ev.listen("dispatch-log", (e) => {
-    const pre = document.querySelector(`#dispatch-jobs-list details[data-id="${CSS.escape(e.payload?.id || "")}"][open] pre`);
+    const pre = document.querySelector(
+      `#dispatch-jobs-list details[data-id="${CSS.escape(e.payload?.id || "")}"][open] pre`,
+    );
     if (pre) {
       const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 30;
       pre.textContent += (pre.textContent ? "\n" : "") + e.payload.line;
@@ -4936,7 +5215,9 @@ function initAgentEvents() {
     if (isVisibleView("chat")) switchView("split");
   });
 
-  invokeTauri("discord_status").then(updateDiscordIndicators).catch(() => {});
+  invokeTauri("discord_status")
+    .then(updateDiscordIndicators)
+    .catch(() => {});
 }
 
 function initSttControls() {
@@ -4944,7 +5225,10 @@ function initSttControls() {
   const status = document.getElementById("stt-download-status");
   const refresh = async () => {
     const st = await invokeTauri("stt_status").catch(() => null);
-    if (status && st) status.textContent = st.available ? `Using "${st.model}". Other sizes download once.` : "Local speech-to-text isn't installed.";
+    if (status && st)
+      status.textContent = st.available
+        ? `Using "${st.model}". Other sizes download once.`
+        : "Local speech-to-text isn't installed.";
   };
   btn?.addEventListener("click", async () => {
     btn.disabled = true;
@@ -4962,7 +5246,7 @@ function initSttControls() {
 }
 
 // Helpers the Code view (ide.js) uses.
-window.hermesApp = {
+window.tobyApp = {
   invokeTauri,
   showToastNotification,
   escapeHtml,
@@ -5000,5 +5284,3 @@ refreshContextBadge();
 refreshSessionsBadge();
 refreshTasksBadge();
 renderDispatchJobs();
-
-

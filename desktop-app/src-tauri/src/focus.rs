@@ -55,7 +55,11 @@ pub fn start(app: &AppHandle, task: String, minutes: u64, checkin_minutes: u64) 
 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let mut next_checkin = if state.checkin_every > 0 { state.started_at + state.checkin_every } else { i64::MAX };
+        let mut next_checkin = if state.checkin_every > 0 {
+            state.started_at + state.checkin_every
+        } else {
+            i64::MAX
+        };
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             let Some(cur) = current() else { return };
@@ -68,19 +72,40 @@ pub fn start(app: &AppHandle, task: String, minutes: u64, checkin_minutes: u64) 
                     *s = None;
                 }
                 let _ = app.emit("focus-ended", &cur);
-                let ch = crate::notify::Channels { desktop: true, discord: false, speak: true };
-                crate::notify::deliver(Some(&app), "Focus block done", &format!("Nice work on {}. Take five, then decide what's next.", cur.task), ch).await;
+                let ch = crate::notify::Channels {
+                    desktop: true,
+                    discord: false,
+                    speak: true,
+                };
+                crate::notify::deliver(
+                    Some(&app),
+                    "Focus block done",
+                    &format!("Nice work on {}. Take five, then decide what's next.", cur.task),
+                    ch,
+                )
+                .await;
                 return;
             }
             if t >= next_checkin && cur.ends_at - t > 60 {
                 next_checkin += cur.checkin_every;
                 let left = (cur.ends_at - t + 59) / 60;
-                let ch = crate::notify::Channels { desktop: true, discord: false, speak: true };
+                let ch = crate::notify::Channels {
+                    desktop: true,
+                    discord: false,
+                    speak: true,
+                };
                 crate::notify::deliver(Some(&app), "Check-in", &format!("Still on {}? {left} minutes left.", cur.task), ch).await;
             }
         }
     });
-    Ok(format!("Focus block started: \"{task}\" for {minutes} min{}.", if checkin > 0 { format!(", check-ins every {checkin} min") } else { String::new() }))
+    Ok(format!(
+        "Focus block started: \"{task}\" for {minutes} min{}.",
+        if checkin > 0 {
+            format!(", check-ins every {checkin} min")
+        } else {
+            String::new()
+        }
+    ))
 }
 
 pub fn stop(app: &AppHandle) -> String {

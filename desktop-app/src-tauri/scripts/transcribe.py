@@ -5,7 +5,7 @@ Usage:
     transcribe.py --download [--model small]
 
 Prints one JSON line: {"transcript", "language", "duration", "segments"} or {"error"}.
-The app runs this with ~/.hermes/stt-venv/bin/python (see voice.rs).
+The app runs this with ~/.tobybot/stt-venv/bin/python (see voice.rs).
 """
 
 import json
@@ -36,7 +36,7 @@ def load_wav(path):
 
 def main():
     args = sys.argv[1:]
-    model_name = os.environ.get("HERMES_STT_MODEL", "small")
+    model_name = os.environ.get("TOBYBOT_STT_MODEL", "small")
     if "--model" in args:
         i = args.index("--model")
         if i + 1 < len(args):
@@ -60,8 +60,8 @@ def main():
     try:
         model = WhisperModel(
             model_name,
-            device=os.environ.get("HERMES_STT_DEVICE", "cpu"),
-            compute_type=os.environ.get("HERMES_STT_COMPUTE", "int8"),
+            device=os.environ.get("TOBYBOT_STT_DEVICE", "cpu"),
+            compute_type=os.environ.get("TOBYBOT_STT_COMPUTE", "int8"),
         )
     except Exception as e:  # noqa: BLE001
         hint = "" if download else f" Download it once with: {sys.executable} {__file__} --download --model {model_name}"

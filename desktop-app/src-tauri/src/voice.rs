@@ -1,4 +1,4 @@
-//! Local speech: Kokoro TTS for output, the Hermes faster-whisper script for input.
+//! Local speech: Kokoro TTS for output, the faster-whisper script for input.
 //! Audio buffers live in /dev/shm so nothing touches the disk.
 
 use std::path::{Path, PathBuf};
@@ -65,7 +65,7 @@ pub async fn speak(text: &str, voice: &str) -> Result<(), String> {
     if !current() {
         return Ok(());
     }
-    let wav = PathBuf::from(format!("/dev/shm/hermes_tts_{}.wav", crate::uuid_simple()));
+    let wav = PathBuf::from(format!("/dev/shm/tobybot-tts_{}.wav", crate::uuid_simple()));
     let (voice, wav_clone) = (voice.to_string(), wav.clone());
     let synth = tokio::task::spawn_blocking(move || synthesize(&clean, &voice, &wav_clone))
         .await
@@ -194,11 +194,11 @@ impl Transcript {
 const TRANSCRIBE_PY: &str = include_str!("../scripts/transcribe.py");
 
 pub fn stt_venv() -> PathBuf {
-    crate::settings::hermes_dir().join("stt-venv")
+    crate::settings::data_dir().join("stt-venv")
 }
 
 fn transcribe_script() -> Result<PathBuf, String> {
-    let path = crate::settings::hermes_dir().join("stt").join("transcribe.py");
+    let path = crate::settings::data_dir().join("stt").join("transcribe.py");
     if std::fs::read_to_string(&path).ok().as_deref() != Some(TRANSCRIBE_PY) {
         std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/tmp"))).map_err(|e| e.to_string())?;
         std::fs::write(&path, TRANSCRIBE_PY).map_err(|e| format!("Could not install the transcription script: {e}"))?;
@@ -208,7 +208,11 @@ fn transcribe_script() -> Result<PathBuf, String> {
 
 fn stt_python() -> PathBuf {
     let venv = stt_venv().join("bin").join("python");
-    if venv.exists() { venv } else { PathBuf::from("python3") }
+    if venv.exists() {
+        venv
+    } else {
+        PathBuf::from("python3")
+    }
 }
 
 /// Whether local speech-to-text is installed (the venv exists).
@@ -218,7 +222,7 @@ pub fn stt_available() -> bool {
 
 /// Converts any audio/video file ffmpeg can read to 16 kHz mono WAV in RAM, then transcribes it.
 pub async fn transcribe_detailed(input: &Path) -> Result<Transcript, String> {
-    let wav = PathBuf::from(format!("/dev/shm/hermes_stt_{}.wav", crate::uuid_simple()));
+    let wav = PathBuf::from(format!("/dev/shm/tobybot-stt_{}.wav", crate::uuid_simple()));
     let input = input.to_path_buf();
     let wav2 = wav.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<Transcript, String> {
@@ -247,7 +251,9 @@ pub async fn transcribe(input: &Path) -> Result<String, String> {
 
 fn run_transcriber(wav: &Path, segments: bool) -> Result<Transcript, String> {
     let mut cmd = Command::new(stt_python());
-    cmd.arg(transcribe_script()?).arg(wav).args(["--model", &crate::settings::get().stt_model]);
+    cmd.arg(transcribe_script()?)
+        .arg(wav)
+        .args(["--model", &crate::settings::get().stt_model]);
     if segments {
         cmd.arg("--segments");
     }
@@ -266,13 +272,19 @@ fn run_transcriber(wav: &Path, segments: bool) -> Result<Transcript, String> {
         }
     }
     let err = String::from_utf8_lossy(&output.stderr);
-    Err(format!("Transcription produced no result. {}", crate::tools::truncate(err.trim(), 400)))
+    Err(format!(
+        "Transcription produced no result. {}",
+        crate::tools::truncate(err.trim(), 400)
+    ))
 }
 
 /// Downloads a speech model once (the only time transcription touches the network).
 pub async fn download_model(model: &str) -> Result<String, String> {
     if !stt_available() {
-        return Err(format!("Speech-to-text isn't installed. Create it with: python3 -m venv {v} && {v}/bin/pip install faster-whisper", v = stt_venv().display()));
+        return Err(format!(
+            "Speech-to-text isn't installed. Create it with: python3 -m venv {v} && {v}/bin/pip install faster-whisper",
+            v = stt_venv().display()
+        ));
     }
     if !matches!(model, "tiny" | "base" | "small" | "medium" | "large-v3") {
         return Err("Unknown model".into());
@@ -280,7 +292,12 @@ pub async fn download_model(model: &str) -> Result<String, String> {
     let script = transcribe_script()?;
     let model = model.to_string();
     let out = tokio::task::spawn_blocking(move || {
-        Command::new(stt_python()).arg(script).args(["--download", "--model", &model]).env_remove("PYTHONHOME").env_remove("PYTHONPATH").output()
+        Command::new(stt_python())
+            .arg(script)
+            .args(["--download", "--model", &model])
+            .env_remove("PYTHONHOME")
+            .env_remove("PYTHONPATH")
+            .output()
     })
     .await
     .map_err(|e| e.to_string())?
@@ -290,7 +307,10 @@ pub async fn download_model(model: &str) -> Result<String, String> {
     let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
     match v.get("error").and_then(|e| e.as_str()) {
         Some(e) => Err(e.to_string()),
-        None if out.status.success() => Ok(format!("Speech model '{}' is ready.", v.get("downloaded").and_then(|d| d.as_str()).unwrap_or("?"))),
+        None if out.status.success() => Ok(format!(
+            "Speech model '{}' is ready.",
+            v.get("downloaded").and_then(|d| d.as_str()).unwrap_or("?")
+        )),
         None => Err(crate::tools::truncate(String::from_utf8_lossy(&out.stderr).trim(), 300)),
     }
 }

@@ -1,5 +1,5 @@
 //! App-wide settings shared by the desktop UI, the Discord bot and scheduled jobs.
-//! Stored in ~/.hermes/desktop_settings.json (0600: it may hold the Discord bot token).
+//! Stored in ~/.tobybot/desktop_settings.json (0600: it may hold the Discord bot token).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -76,11 +76,11 @@ impl Default for Settings {
             auto_approve_safe_shell: true,
             web_enabled: false,
             searxng_url: String::new(),
-            library_dir: home_dir().join("Documents/Hermes Library").to_string_lossy().to_string(),
+            library_dir: home_dir().join("Documents/Toby Bot Library").to_string_lossy().to_string(),
             embed_model: "nomic-embed-text".to_string(),
             voice: "af_heart".to_string(),
             stt_model: "small".to_string(),
-            documents_dir: home_dir().join("Documents/Hermes Output").to_string_lossy().to_string(),
+            documents_dir: home_dir().join("Documents/Toby Bot Output").to_string_lossy().to_string(),
             speak_alerts: true,
             run_in_background: false,
             discord: DiscordSettings::default(),
@@ -96,14 +96,67 @@ pub fn home_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/admin".to_string()))
 }
 
-pub fn hermes_dir() -> PathBuf {
-    let dir = home_dir().join(".hermes");
+/// The app's data folder (`~/.tobybot`). The first call copies an older `~/.tobybot` folder
+/// into it; the old folder is left untouched as a backup.
+pub fn data_dir() -> PathBuf {
+    let dir = home_dir().join(".tobybot");
+    static MIGRATE: std::sync::Once = std::sync::Once::new();
+    MIGRATE.call_once(|| migrate_legacy_dir(&home_dir().join(".hermes"), &dir));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
 
+/// Copies `old` to `new` when `new` does not exist yet. The copy is built in a sibling folder
+/// and renamed into place, so an interrupted copy never leaves a half-filled data folder.
+/// The speech-to-text virtualenv holds absolute paths, so it is linked rather than copied.
+fn migrate_legacy_dir(old: &Path, new: &Path) {
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    let staging = new.with_extension("migrating");
+    let _ = std::fs::remove_dir_all(&staging);
+    let result = copy_dir(old, &staging, &["stt-venv"]).and_then(|_| {
+        if old.join("stt-venv").is_dir() {
+            std::os::unix::fs::symlink(old.join("stt-venv"), staging.join("stt-venv"))?;
+        }
+        std::fs::rename(&staging, new)
+    });
+    match result {
+        Ok(()) => eprintln!(
+            "Copied data from {} to {}; the old folder was kept as a backup",
+            old.display(),
+            new.display()
+        ),
+        Err(e) => {
+            eprintln!("Could not copy data from {}: {e}", old.display());
+            let _ = std::fs::remove_dir_all(&staging);
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path, skip: &[&str]) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if skip.iter().any(|s| name == std::ffi::OsStr::new(s)) {
+            continue;
+        }
+        let target = to.join(&name);
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target, &[])?;
+        } else if kind.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(entry.path())?, &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
 fn settings_path() -> PathBuf {
-    hermes_dir().join("desktop_settings.json")
+    data_dir().join("desktop_settings.json")
 }
 
 /// Reads a JSON data file. A missing file gives the default; a file that no longer parses is
@@ -121,7 +174,11 @@ pub fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
             let msg = format!(
                 "{} could not be read ({e}).{}",
                 path.display(),
-                if moved { format!(" It was moved to {} and a fresh one was started.", aside.display()) } else { String::new() }
+                if moved {
+                    format!(" It was moved to {} and a fresh one was started.", aside.display())
+                } else {
+                    String::new()
+                }
             );
             eprintln!("{msg}");
             crate::cron::send_desktop_notification("Toby Bot data file reset", &msg);
@@ -171,7 +228,11 @@ pub fn write_private(path: &Path, content: &str) -> Result<(), String> {
     use std::io::Write;
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    let tmp = path.with_file_name(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -188,4 +249,57 @@ pub fn write_private(path: &Path, content: &str) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tobybot-{name}-{}", crate::uuid_simple()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn old_data_folder_is_copied_and_kept() {
+        let root = temp("migrate");
+        let (old, new) = (root.join(".hermes"), root.join(".tobybot"));
+        std::fs::create_dir_all(old.join("memories")).unwrap();
+        std::fs::write(old.join("memories/USER.md"), "- likes tea\n").unwrap();
+        std::fs::create_dir_all(old.join("stt-venv")).unwrap();
+        std::fs::write(old.join("stt-venv/pyvenv.cfg"), "x").unwrap();
+
+        migrate_legacy_dir(&old, &new);
+
+        assert_eq!(std::fs::read_to_string(new.join("memories/USER.md")).unwrap(), "- likes tea\n");
+        assert!(old.join("memories/USER.md").exists(), "the old folder must stay as a backup");
+        let venv = std::fs::symlink_metadata(new.join("stt-venv")).unwrap();
+        assert!(venv.file_type().is_symlink(), "the venv is linked, not copied");
+        assert!(!root.join(".tobybot.migrating").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn existing_new_folder_is_never_overwritten() {
+        let root = temp("keep");
+        let (old, new) = (root.join(".hermes"), root.join(".tobybot"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("a.txt"), "old").unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("a.txt"), "new").unwrap();
+
+        migrate_legacy_dir(&old, &new);
+
+        assert_eq!(std::fs::read_to_string(new.join("a.txt")).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nothing_happens_without_an_old_folder() {
+        let root = temp("none");
+        migrate_legacy_dir(&root.join(".hermes"), &root.join(".tobybot"));
+        assert!(!root.join(".tobybot").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

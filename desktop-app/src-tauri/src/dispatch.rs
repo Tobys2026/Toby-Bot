@@ -31,8 +31,7 @@ const RULES_END: &str = "<!-- HERMES-RULES-END -->";
 /// Proposals registered by `propose_dispatch`. `execute_dispatch` only runs a
 /// proposal that exists here, exactly once, using the stored (validated) values
 /// rather than whatever the frontend sends back.
-static PENDING: LazyLock<Mutex<HashMap<String, (ToolProposal, Instant)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static PENDING: LazyLock<Mutex<HashMap<String, (ToolProposal, Instant)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn home_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/admin".to_string()))
@@ -58,7 +57,7 @@ pub fn take_proposal(call_id: &str) -> Result<ToolProposal, String> {
 /// directory with no `..` components.
 pub fn resolve_directory(directory: Option<String>) -> Result<PathBuf, String> {
     let home = home_dir();
-    let raw = directory.unwrap_or_else(|| home.join("hermes-scratch").to_string_lossy().to_string());
+    let raw = directory.unwrap_or_else(|| home.join("toby-scratch").to_string_lossy().to_string());
 
     let expanded = if raw == "~" {
         home.clone()
@@ -75,10 +74,7 @@ pub fn resolve_directory(directory: Option<String>) -> Result<PathBuf, String> {
         return Err("Dispatch directory must not contain '..'".to_string());
     }
     if !expanded.starts_with(&home) {
-        return Err(format!(
-            "Dispatch directory must be inside {}",
-            home.display()
-        ));
+        return Err(format!("Dispatch directory must be inside {}", home.display()));
     }
     Ok(expanded)
 }
@@ -145,8 +141,7 @@ pub fn sync_agents_md_in_dir(target_dir: &Path, rules: &[String]) -> Result<(), 
     if new_content == content {
         return Ok(());
     }
-    std::fs::write(&agents_file, new_content)
-        .map_err(|e| format!("Failed to write {}: {e}", agents_file.display()))
+    std::fs::write(&agents_file, new_content).map_err(|e| format!("Failed to write {}: {e}", agents_file.display()))
 }
 
 pub fn format_prompt_with_rules(task: &str, rules: &[String]) -> String {
@@ -154,7 +149,7 @@ pub fn format_prompt_with_rules(task: &str, rules: &[String]) -> String {
         return task.to_string();
     }
 
-    let mut full = String::from("CRITICAL RULES & CONSTRAINTS (Automatically injected by Hermes from past learnings):\n");
+    let mut full = String::from("CRITICAL RULES & CONSTRAINTS (Automatically injected by Toby Bot from past learnings):\n");
     for r in rules {
         full.push_str(&format!("- {r}\n"));
     }
@@ -216,15 +211,18 @@ pub struct DispatchJob {
 }
 
 static JOBS: LazyLock<Mutex<Vec<DispatchJob>>> = LazyLock::new(|| Mutex::new(Vec::new()));
-static CANCEL: LazyLock<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static CANCEL: LazyLock<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn log_path() -> PathBuf {
-    crate::settings::hermes_dir().join("dispatch_log.jsonl")
+    crate::settings::data_dir().join("dispatch_log.jsonl")
 }
 
 fn engine_label(engine: &str) -> &'static str {
-    if engine.to_lowercase().contains("claude") { "Claude Code" } else { "Antigravity" }
+    if engine.to_lowercase().contains("claude") {
+        "Claude Code"
+    } else {
+        "Antigravity"
+    }
 }
 
 fn now() -> String {
@@ -256,7 +254,12 @@ pub fn job_log(id: &str) -> Vec<String> {
 }
 
 pub fn cancel_job(id: &str) -> bool {
-    CANCEL.lock().ok().and_then(|mut m| m.remove(id)).map(|tx| tx.send(true).is_ok()).unwrap_or(false)
+    CANCEL
+        .lock()
+        .ok()
+        .and_then(|mut m| m.remove(id))
+        .map(|tx| tx.send(true).is_ok())
+        .unwrap_or(false)
 }
 
 fn update_job(app: &Option<AppHandle>, id: &str, f: impl FnOnce(&mut DispatchJob)) {
@@ -329,7 +332,11 @@ fn summarize_stream_line(line: &str) -> (Option<String>, Option<String>) {
 
 fn git_diffstat(dir: &Path) -> Option<String> {
     // fsmonitor comes from repo config and runs an arbitrary program.
-    let out = Command::new("git").args(["-c", "core.fsmonitor=false", "status", "--short"]).current_dir(dir).output().ok()?;
+    let out = Command::new("git")
+        .args(["-c", "core.fsmonitor=false", "status", "--short"])
+        .current_dir(dir)
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -337,8 +344,14 @@ fn git_diffstat(dir: &Path) -> Option<String> {
     if status.is_empty() {
         return Some("No uncommitted changes.".into());
     }
-    let stat = Command::new("git").args(["-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--stat"]).current_dir(dir).output().ok();
-    let stat = stat.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let stat = Command::new("git")
+        .args(["-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--stat"])
+        .current_dir(dir)
+        .output()
+        .ok();
+    let stat = stat
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
     Some(crate::tools::truncate(format!("{status}\n{stat}").trim(), 1500))
 }
 
@@ -512,8 +525,16 @@ pub async fn run_job(app: Option<AppHandle>, id: String) -> Result<String, Strin
     }
 
     if status != "cancelled" {
-        let title = if status == "done" { format!("{label} finished") } else { format!("{label} failed") };
-        let mut body = format!("Task: {}\n\n{}", crate::tools::truncate(&job.task, 200), crate::tools::truncate(&result, 1200));
+        let title = if status == "done" {
+            format!("{label} finished")
+        } else {
+            format!("{label} failed")
+        };
+        let mut body = format!(
+            "Task: {}\n\n{}",
+            crate::tools::truncate(&job.task, 200),
+            crate::tools::truncate(&result, 1200)
+        );
         if let Some(d) = &diffstat {
             body.push_str(&format!("\n\nChanges in {}:\n{d}", job.directory));
         }
@@ -523,12 +544,7 @@ pub async fn run_job(app: Option<AppHandle>, id: String) -> Result<String, Strin
 }
 
 /// Runs a dispatch and waits for it (used by the intake pipeline and approval cards).
-pub async fn execute_dispatch_tool(
-    app: Option<AppHandle>,
-    tool_name: &str,
-    task: String,
-    directory: PathBuf,
-) -> Result<String, String> {
+pub async fn execute_dispatch_tool(app: Option<AppHandle>, tool_name: &str, task: String, directory: PathBuf) -> Result<String, String> {
     let id = register_job(&app, tool_name, task, &directory)?;
     run_job(app, id).await
 }

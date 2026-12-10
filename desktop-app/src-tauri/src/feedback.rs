@@ -1,10 +1,10 @@
-//! Learning to write code the way the user wants, from what they do with Hermes's changes:
+//! Learning to write code the way the user wants, from what they do with Toby Bot's changes:
 //! changes they reject (and why), changes they accept and then rewrite, reverts, and
 //! corrections they type in the Code view.
 //!
-//! Every event goes to `~/.hermes/coding_feedback.jsonl`. Feedback with a reason is distilled
+//! Every event goes to `~/.tobybot/coding_feedback.jsonl`. Feedback with a reason is distilled
 //! straight away into a short rule; reasonless rejections and rewrites are mined in batches
-//! for a consistent preference. Rules live in `~/.hermes/memories/CODING.md`, one section per
+//! for a consistent preference. Rules live in `~/.tobybot/memories/CODING.md`, one section per
 //! language, and they (plus the latest corrections, as examples) go into every coding prompt
 //! and into AGENTS.md for dispatched agents.
 
@@ -28,10 +28,10 @@ pub struct FeedbackEvent {
     /// accepted | rejected | rewritten | reverted | comment
     pub kind: String,
     pub file: String,
-    /// The code before Hermes's change.
+    /// The code before Toby Bot's change.
     #[serde(default)]
     pub before: String,
-    /// What Hermes proposed.
+    /// What Toby Bot proposed.
     #[serde(default)]
     pub proposed: String,
     /// What the user turned it into (rewritten).
@@ -60,7 +60,7 @@ pub struct RuleSection {
 }
 
 fn log_path() -> PathBuf {
-    crate::settings::hermes_dir().join("coding_feedback.jsonl")
+    crate::settings::data_dir().join("coding_feedback.jsonl")
 }
 
 pub fn rules_path() -> PathBuf {
@@ -77,7 +77,9 @@ fn snippet(s: &str) -> String {
 
 /// Section key for a file name or language id; "general" when unknown.
 pub fn section_for(name: Option<&str>, language: Option<&str>) -> String {
-    crate::code::Lang::detect(name, language, "").map(|l| l.rules_key().to_string()).unwrap_or_else(|| "general".into())
+    crate::code::Lang::detect(name, language, "")
+        .map(|l| l.rules_key().to_string())
+        .unwrap_or_else(|| "general".into())
 }
 
 // --- events ------------------------------------------------------------------------------
@@ -92,7 +94,11 @@ fn read_events() -> Vec<FeedbackEvent> {
 
 fn write_events(events: &[FeedbackEvent]) -> Result<(), String> {
     let start = events.len().saturating_sub(MAX_EVENTS);
-    let body: String = events[start..].iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect();
+    let body: String = events[start..]
+        .iter()
+        .filter_map(|e| serde_json::to_string(e).ok())
+        .map(|l| l + "\n")
+        .collect();
     crate::settings::write_private(&log_path(), &body)
 }
 
@@ -167,14 +173,18 @@ pub fn changed_region(before: &str, after: &str) -> (String, String) {
 
 // --- rules file --------------------------------------------------------------------------
 
-const HEADER: &str = "# Coding rules learned from your feedback\nHermes follows these when writing or changing code. Edit or delete any that are wrong.\n";
+const HEADER: &str =
+    "# Coding rules learned from your feedback\nToby Bot follows these when writing or changing code. Edit or delete any that are wrong.\n";
 
 fn parse_rules(content: &str) -> Vec<RuleSection> {
     let mut out: Vec<RuleSection> = Vec::new();
     for line in content.lines() {
         let t = line.trim();
         if let Some(name) = t.strip_prefix("## ") {
-            out.push(RuleSection { section: name.trim().to_lowercase(), rules: Vec::new() });
+            out.push(RuleSection {
+                section: name.trim().to_lowercase(),
+                rules: Vec::new(),
+            });
         } else if let Some(rule) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
             if let Some(s) = out.last_mut() {
                 if !rule.trim().is_empty() {
@@ -231,7 +241,10 @@ pub fn add_rule(section: &str, rule: &str) -> Result<bool, String> {
     let section = section.trim().to_lowercase();
     let _g = lock();
     let mut sections = all_rules();
-    if sections.iter().any(|s| (s.section == section || s.section == "general") && s.rules.iter().any(|r| near_duplicate(r, rule))) {
+    if sections
+        .iter()
+        .any(|s| (s.section == section || s.section == "general") && s.rules.iter().any(|r| near_duplicate(r, rule)))
+    {
         return Ok(false);
     }
     match sections.iter_mut().find(|s| s.section == section) {
@@ -241,7 +254,10 @@ pub fn add_rule(section: &str, rule: &str) -> Result<bool, String> {
             let excess = s.rules.len().saturating_sub(MAX_RULES_PER_SECTION);
             s.rules.drain(..excess);
         }
-        None => sections.push(RuleSection { section, rules: vec![rule.to_string()] }),
+        None => sections.push(RuleSection {
+            section,
+            rules: vec![rule.to_string()],
+        }),
     }
     crate::settings::write_private(&rules_path(), &render_rules(&sections))?;
     Ok(true)
@@ -250,7 +266,10 @@ pub fn add_rule(section: &str, rule: &str) -> Result<bool, String> {
 pub fn remove_rule(section: &str, rule: &str) -> Result<(), String> {
     let _g = lock();
     let mut sections = all_rules();
-    let s = sections.iter_mut().find(|s| s.section == section.to_lowercase()).ok_or("No such section")?;
+    let s = sections
+        .iter_mut()
+        .find(|s| s.section == section.to_lowercase())
+        .ok_or("No such section")?;
     let before = s.rules.len();
     s.rules.retain(|r| r != rule);
     if s.rules.len() == before {
@@ -262,7 +281,11 @@ pub fn remove_rule(section: &str, rule: &str) -> Result<(), String> {
 fn emit_learned(app: &AppHandle, section: &str, rule: &str) {
     let _ = app.emit(
         "context-learned",
-        crate::learning::LearnedFactEvent { fact: rule.to_string(), target: "coding".into(), category: section.to_string() },
+        crate::learning::LearnedFactEvent {
+            fact: rule.to_string(),
+            target: "coding".into(),
+            category: section.to_string(),
+        },
     );
     let _ = app.emit("coding-rules-updated", ());
 }
@@ -283,7 +306,11 @@ pub fn prompt_section(section: Option<&str>, max_chars: usize) -> String {
     for s in &sections {
         let wanted = s.section == "general" || section.is_none_or(|want| want == s.section);
         if wanted {
-            let label = if s.section == "general" { String::new() } else { format!("[{}] ", s.section) };
+            let label = if s.section == "general" {
+                String::new()
+            } else {
+                format!("[{}] ", s.section)
+            };
             lines.extend(s.rules.iter().map(|r| format!("- {label}{r}")));
         }
     }
@@ -298,14 +325,20 @@ pub fn prompt_section(section: Option<&str>, max_chars: usize) -> String {
         let examples: Vec<String> = events
             .iter()
             .rev()
-            .filter(|e| e.lang == sec && !e.reason.is_empty() && matches!(e.kind.as_str(), "rejected" | "rewritten" | "comment" | "reverted"))
+            .filter(|e| {
+                e.lang == sec && !e.reason.is_empty() && matches!(e.kind.as_str(), "rejected" | "rewritten" | "comment" | "reverted")
+            })
             .take(3)
             .map(|e| {
                 let proposed = crate::tools::truncate(&e.proposed.replace('\n', "⏎"), 160);
                 if proposed.is_empty() {
                     format!("- The user said: \"{}\"", crate::tools::truncate(&e.reason, 200))
                 } else {
-                    format!("- You proposed `{proposed}`; the user {} it: \"{}\"", e.kind, crate::tools::truncate(&e.reason, 200))
+                    format!(
+                        "- You proposed `{proposed}`; the user {} it: \"{}\"",
+                        e.kind,
+                        crate::tools::truncate(&e.reason, 200)
+                    )
                 }
             })
             .collect();
@@ -325,7 +358,11 @@ pub fn rules_for_dispatch() -> Vec<String> {
     all_rules()
         .into_iter()
         .flat_map(|s| {
-            let label = if s.section == "general" { String::new() } else { format!("[{}] ", s.section) };
+            let label = if s.section == "general" {
+                String::new()
+            } else {
+                format!("[{}] ", s.section)
+            };
             s.rules.into_iter().map(move |r| format!("{label}{r}"))
         })
         .collect()
@@ -380,7 +417,11 @@ fn existing_rules_text(lang: &str) -> String {
         .filter(|s| s.section == "general" || s.section == lang)
         .flat_map(|s| s.rules.into_iter().map(move |r| format!("- [{}] {r}", s.section)))
         .collect();
-    if lines.is_empty() { "(none yet)".into() } else { crate::tools::truncate(&lines.join("\n"), 1500) }
+    if lines.is_empty() {
+        "(none yet)".into()
+    } else {
+        crate::tools::truncate(&lines.join("\n"), 1500)
+    }
 }
 
 fn describe_event(e: &FeedbackEvent) -> String {
@@ -456,7 +497,9 @@ fn mark_processed(pred: impl Fn(&FeedbackEvent) -> bool) {
 async fn mine_patterns(app: &AppHandle, lang: &str, model: &str) {
     let pending: Vec<FeedbackEvent> = read_events()
         .into_iter()
-        .filter(|e| !e.processed && e.lang == lang && e.reason.is_empty() && matches!(e.kind.as_str(), "rejected" | "rewritten" | "reverted"))
+        .filter(|e| {
+            !e.processed && e.lang == lang && e.reason.is_empty() && matches!(e.kind.as_str(), "rejected" | "rewritten" | "reverted")
+        })
         .collect();
     if pending.len() < MINE_AFTER {
         return;
@@ -465,7 +508,14 @@ async fn mine_patterns(app: &AppHandle, lang: &str, model: &str) {
     let cases: String = batch
         .iter()
         .enumerate()
-        .map(|(i, e)| format!("Case {} ({}):\n{}", i + 1, verb(&e.kind), crate::tools::truncate(&describe_event(e), 900)))
+        .map(|(i, e)| {
+            format!(
+                "Case {} ({}):\n{}",
+                i + 1,
+                verb(&e.kind),
+                crate::tools::truncate(&describe_event(e), 900)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let prompt = format!(
@@ -491,8 +541,31 @@ async fn mine_patterns(app: &AppHandle, lang: &str, model: &str) {
 pub fn looks_like_feedback(msg: &str) -> bool {
     let m = format!(" {} ", msg.to_lowercase());
     const CUES: &[&str] = &[
-        " don't ", " dont ", " do not ", " never ", " always ", " instead", " prefer", " should ", " shouldn't ", " wrong", " not like that", " too ",
-        " why did you", " stop ", " avoid ", " keep the ", " keep it ", " rather ", " i said ", " no,", " no ", " revert", " undo", " broke ", " broken",
+        " don't ",
+        " dont ",
+        " do not ",
+        " never ",
+        " always ",
+        " instead",
+        " prefer",
+        " should ",
+        " shouldn't ",
+        " wrong",
+        " not like that",
+        " too ",
+        " why did you",
+        " stop ",
+        " avoid ",
+        " keep the ",
+        " keep it ",
+        " rather ",
+        " i said ",
+        " no,",
+        " no ",
+        " revert",
+        " undo",
+        " broke ",
+        " broken",
     ];
     msg.len() >= 8 && msg.len() <= 1500 && CUES.iter().any(|c| m.contains(c))
 }
@@ -515,8 +588,14 @@ mod tests {
     #[test]
     fn model_answers_are_parsed_conservatively() {
         assert!(parse_rule_lines("NONE", "python").is_empty());
-        assert_eq!(parse_rule_lines("[LANG] Use pathlib instead of os.path.", "python"), vec![("python".to_string(), "Use pathlib instead of os.path.".to_string())]);
-        assert_eq!(parse_rule_lines("- [GENERAL] Never swallow exceptions silently.", "rust")[0].0, "general");
+        assert_eq!(
+            parse_rule_lines("[LANG] Use pathlib instead of os.path.", "python"),
+            vec![("python".to_string(), "Use pathlib instead of os.path.".to_string())]
+        );
+        assert_eq!(
+            parse_rule_lines("- [GENERAL] Never swallow exceptions silently.", "rust")[0].0,
+            "general"
+        );
         assert!(parse_rule_lines("Sure! Here is a rule: be nice", "python").is_empty());
         assert!(parse_rule_lines("[LANG] x", "python").is_empty());
     }
@@ -530,11 +609,11 @@ mod tests {
         assert!(!looks_like_feedback("Now add a CLI flag for the output path"));
     }
 
-    /// `HERMES_TEST_MODEL=phi4-mini cargo test --lib feedback::tests::live -- --ignored --nocapture`
+    /// `TOBYBOT_TEST_MODEL=phi4-mini cargo test --lib feedback::tests::live -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn live_feedback_becomes_a_reusable_rule() {
-        let model = std::env::var("HERMES_TEST_MODEL").unwrap_or_else(|_| "phi4-mini".into());
+        let model = std::env::var("TOBYBOT_TEST_MODEL").unwrap_or_else(|_| "phi4-mini".into());
         let reusable = FeedbackEvent {
             lang: "python".into(),
             kind: "rejected".into(),

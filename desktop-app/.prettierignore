@@ -1,0 +1,5 @@
+src/vendor/
+node_modules/
+src-tauri/
+dist/
+package-lock.json

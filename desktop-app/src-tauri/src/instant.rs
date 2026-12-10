@@ -16,12 +16,33 @@ pub enum Command {
     Open(String),
     AddTask(String),
     ListTasks,
-    Remind { message: String, minutes: u64 },
-    RemindAt { message: String, at: String },
+    Remind {
+        message: String,
+        minutes: u64,
+    },
+    RemindAt {
+        message: String,
+        at: String,
+    },
 }
 
 /// Words that mean the timing or request is more than these patterns understand.
-const NEEDS_MODEL: &[&str] = &["tomorrow", "tonight", "today", "every", "daily", "weekly", "next week", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const NEEDS_MODEL: &[&str] = &[
+    "tomorrow",
+    "tonight",
+    "today",
+    "every",
+    "daily",
+    "weekly",
+    "next week",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
 
 fn media(action: &str) -> Option<Command> {
     Some(Command::Desktop("media", json!({ "action": action })))
@@ -65,18 +86,27 @@ fn reminder(lower: &str, original: &str) -> Option<Command> {
     // "remind me in 10 minutes to X"
     if let Some(after) = rest.strip_prefix("in ") {
         let (time, message) = after.split_once(" to ")?;
-        return Some(Command::Remind { minutes: duration(time)?, message: slice(message) });
+        return Some(Command::Remind {
+            minutes: duration(time)?,
+            message: slice(message),
+        });
     }
     let rest = rest.strip_prefix("to ")?;
     // "remind me to X in 10 minutes"
     if let Some((message, time)) = rest.rsplit_once(" in ") {
         if let Some(minutes) = duration(time) {
-            return Some(Command::Remind { message: slice(message), minutes });
+            return Some(Command::Remind {
+                message: slice(message),
+                minutes,
+            });
         }
     }
     // "remind me to X at 5pm"
     let (message, time) = rest.rsplit_once(" at ")?;
-    clock(time).then(|| Command::RemindAt { message: slice(message), at: time.to_string() })
+    clock(time).then(|| Command::RemindAt {
+        message: slice(message),
+        at: time.to_string(),
+    })
 }
 
 pub fn parse(text: &str) -> Option<Command> {
@@ -119,11 +149,18 @@ pub fn parse(text: &str) -> Option<Command> {
     }
     for prefix in ["brightness ", "set brightness to ", "set the brightness to "] {
         if let Some(p) = lower.strip_prefix(prefix).and_then(percent) {
-            return Some(Command::Desktop("desktop_settings", json!({ "action": "brightness", "percent": p })));
+            return Some(Command::Desktop(
+                "desktop_settings",
+                json!({ "action": "brightness", "percent": p }),
+            ));
         }
     }
     for prefix in ["workspace ", "go to workspace ", "switch to workspace "] {
-        if let Some(n) = lower.strip_prefix(prefix).and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=10).contains(n)) {
+        if let Some(n) = lower
+            .strip_prefix(prefix)
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|n| (1..=10).contains(n))
+        {
             return Some(Command::Desktop("windows", json!({ "action": "switch_workspace", "workspace": n })));
         }
     }
@@ -143,7 +180,10 @@ pub fn parse(text: &str) -> Option<Command> {
     }
     for prefix in ["set a timer for ", "timer for ", "timer "] {
         if let Some(minutes) = lower.strip_prefix(prefix).and_then(duration) {
-            return Some(Command::Remind { message: "Timer finished".into(), minutes });
+            return Some(Command::Remind {
+                message: "Timer finished".into(),
+                minutes,
+            });
         }
     }
     if lower.starts_with("remind me ") {
@@ -177,15 +217,27 @@ fn open_tasks() -> String {
         .filter(|t| t.status != "done")
         .map(|t| format!("- {}{}", t.title, t.due.map(|d| format!(" (due {d})")).unwrap_or_default()))
         .collect();
-    if lines.is_empty() { "Your task list is empty.".into() } else { lines.join("\n") }
+    if lines.is_empty() {
+        "Your task list is empty.".into()
+    } else {
+        lines.join("\n")
+    }
 }
 
 fn schedule(app: &AppHandle, message: &str, at: chrono::DateTime<chrono::Local>) -> Result<String, String> {
     let name: String = message.chars().take(40).collect();
     let job = cron::create_job(&name, "reminder", message, cron::Timing::Once(at), &[])?;
     let _ = app.emit("cron-updated", ());
-    let day = if at.date_naive() == chrono::Local::now().date_naive() { "today" } else { "on " };
-    let date = if day == "today" { String::new() } else { at.format("%-d %B").to_string() };
+    let day = if at.date_naive() == chrono::Local::now().date_naive() {
+        "today"
+    } else {
+        "on "
+    };
+    let date = if day == "today" {
+        String::new()
+    } else {
+        at.format("%-d %B").to_string()
+    };
     Ok(format!("I'll remind you {day}{date} at {}: {}", at.format("%H:%M"), job.prompt))
 }
 
@@ -220,25 +272,67 @@ mod tests {
         use Command::*;
         let media = |a: &str| Desktop("media", json!({ "action": a }));
         assert_eq!(parse("Pause."), Some(media("pause")));
-        assert_eq!(parse("volume 30%"), Some(Desktop("media", json!({ "action": "set_volume", "percent": 30 }))));
+        assert_eq!(
+            parse("volume 30%"),
+            Some(Desktop("media", json!({ "action": "set_volume", "percent": 30 })))
+        );
         assert_eq!(parse("Can you turn up the volume please?"), Some(media("volume_up")));
-        assert_eq!(parse("switch to workspace 3"), Some(Desktop("windows", json!({ "action": "switch_workspace", "workspace": 3 }))));
+        assert_eq!(
+            parse("switch to workspace 3"),
+            Some(Desktop("windows", json!({ "action": "switch_workspace", "workspace": 3 })))
+        );
         assert_eq!(parse("Open Spotify"), Some(Open("Spotify".into())));
         assert_eq!(parse("add task Buy Milk"), Some(AddTask("Buy Milk".into())));
         assert_eq!(parse("Add a task to call Mum."), Some(AddTask("call Mum".into())));
         assert_eq!(parse("add Eggs to my task list"), Some(AddTask("Eggs".into())));
         assert_eq!(parse("What’s on my task list?"), Some(ListTasks));
-        assert_eq!(parse("Remind me to stretch in 30 minutes"), Some(Remind { message: "stretch".into(), minutes: 30 }));
-        assert_eq!(parse("remind me in an hour to Ring Bob"), Some(Remind { message: "Ring Bob".into(), minutes: 60 }));
-        assert_eq!(parse("remind me to meet at the café at 5pm"), Some(RemindAt { message: "meet at the café".into(), at: "5pm".into() }));
-        assert_eq!(parse("set a timer for 10 mins"), Some(Remind { message: "Timer finished".into(), minutes: 10 }));
+        assert_eq!(
+            parse("Remind me to stretch in 30 minutes"),
+            Some(Remind {
+                message: "stretch".into(),
+                minutes: 30
+            })
+        );
+        assert_eq!(
+            parse("remind me in an hour to Ring Bob"),
+            Some(Remind {
+                message: "Ring Bob".into(),
+                minutes: 60
+            })
+        );
+        assert_eq!(
+            parse("remind me to meet at the café at 5pm"),
+            Some(RemindAt {
+                message: "meet at the café".into(),
+                at: "5pm".into()
+            })
+        );
+        assert_eq!(
+            parse("set a timer for 10 mins"),
+            Some(Remind {
+                message: "Timer finished".into(),
+                minutes: 10
+            })
+        );
     }
 
     /// Shows what "open ..." finds on this machine, without opening anything.
     #[test]
     #[ignore = "reads the installed apps and folders"]
     fn live_open_targets() {
-        for name in ["spotify", "chrome", "chromium", "files", "terminal", "calculator", "obsidian", "downloads", "my documents folder", "file", "a new chat"] {
+        for name in [
+            "spotify",
+            "chrome",
+            "chromium",
+            "files",
+            "terminal",
+            "calculator",
+            "obsidian",
+            "downloads",
+            "my documents folder",
+            "file",
+            "a new chat",
+        ] {
             println!("{name} -> {:?}", open_target(name).map(|a| a["target"].clone()));
         }
     }

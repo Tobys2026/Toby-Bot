@@ -23,7 +23,14 @@
     { name: "incognito", about: "Turn incognito on or off" },
     { name: "model", args: "name", about: "Switch model", also: ["switch", "load"] },
     { name: "models", about: "Install and manage models" },
-    { group: "Memory and agents", name: "remember", args: "fact about you", about: "Save it to your profile", needs: true, also: ["profile"] },
+    {
+      group: "Memory and agents",
+      name: "remember",
+      args: "fact about you",
+      about: "Save it to your profile",
+      needs: true,
+      also: ["profile"],
+    },
     { name: "learn", args: "rule", about: "Save a rule to follow", needs: true, also: ["rule"] },
     { name: "mycontext", about: "See what is remembered", also: ["context"] },
     { name: "dispatch", args: "task", about: "Hand a task to a coding agent" },
@@ -48,7 +55,9 @@
     find: (name) => COMMANDS.find((c) => c.name === name || c.also?.includes(name)),
     usage,
     help: () =>
-      COMMANDS.map((c) => `${c.group ? `\n**${c.group}**\n` : ""}- \`${usage(c)}\` ${c.about}`).join("\n").trim(),
+      COMMANDS.map((c) => `${c.group ? `\n**${c.group}**\n` : ""}- \`${usage(c)}\` ${c.about}`)
+        .join("\n")
+        .trim(),
   };
 
   function close() {

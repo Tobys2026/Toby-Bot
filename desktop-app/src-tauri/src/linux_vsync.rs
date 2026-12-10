@@ -238,9 +238,7 @@ pub unsafe extern "C" fn drmWaitVBlank(fd: c_int, vbl: *mut DrmVBlank) -> c_int 
         tv_sec: (target / 1_000_000_000) as libc::time_t,
         tv_nsec: (target % 1_000_000_000) as c_long,
     };
-    while libc::clock_nanosleep(libc::CLOCK_MONOTONIC, libc::TIMER_ABSTIME, &deadline, std::ptr::null_mut())
-        == libc::EINTR
-    {}
+    while libc::clock_nanosleep(libc::CLOCK_MONOTONIC, libc::TIMER_ABSTIME, &deadline, std::ptr::null_mut()) == libc::EINTR {}
 
     (*vbl).reply = DrmVBlankReply {
         kind: request.kind,

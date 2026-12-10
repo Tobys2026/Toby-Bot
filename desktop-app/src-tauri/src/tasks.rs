@@ -1,4 +1,4 @@
-//! Persistent task list (~/.hermes/tasks.json), shared by the Tasks view and the agent's `tasks` tool.
+//! Persistent task list (~/.tobybot/tasks.json), shared by the Tasks view and the agent's `tasks` tool.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -23,7 +23,7 @@ pub struct Task {
 }
 
 fn path() -> std::path::PathBuf {
-    crate::settings::hermes_dir().join("tasks.json")
+    crate::settings::data_dir().join("tasks.json")
 }
 
 fn now() -> String {

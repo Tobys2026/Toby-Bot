@@ -19,7 +19,11 @@ fn mark_running(id: &str, running: bool) -> bool {
 }
 
 fn is_running(id: &str) -> bool {
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.contains(id))
+    RUNNING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|s| s.contains(id))
 }
 
 const TIME_FMT: &str = "%Y-%m-%d %H:%M:%S";
@@ -103,7 +107,7 @@ pub enum Timing {
 }
 
 pub fn get_cron_file_path() -> PathBuf {
-    crate::settings::hermes_dir().join("cron_jobs.json")
+    crate::settings::data_dir().join("cron_jobs.json")
 }
 
 /// A file that no longer parses is moved aside rather than overwritten (see `load_json`).
@@ -127,7 +131,10 @@ pub fn parse_hhmm(s: &str) -> Result<chrono::NaiveTime, String> {
         (s.clone(), false, false)
     };
     let (h, m) = match body.split_once(':') {
-        Some((h, m)) => (h.trim().parse::<u32>().map_err(|_| format!("Bad time '{s}'"))?, m.trim().parse::<u32>().map_err(|_| format!("Bad time '{s}'"))?),
+        Some((h, m)) => (
+            h.trim().parse::<u32>().map_err(|_| format!("Bad time '{s}'"))?,
+            m.trim().parse::<u32>().map_err(|_| format!("Bad time '{s}'"))?,
+        ),
         None => (body.trim().parse::<u32>().map_err(|_| format!("Bad time '{s}' (use HH:MM)"))?, 0),
     };
     let h = match (h, pm, am) {
@@ -148,7 +155,12 @@ pub fn parse_at(s: &str) -> Result<chrono::DateTime<chrono::Local>, String> {
     }
     let t = parse_hhmm(s)?;
     let now = chrono::Local::now();
-    let today = now.date_naive().and_time(t).and_local_timezone(chrono::Local).single().ok_or("Ambiguous local time")?;
+    let today = now
+        .date_naive()
+        .and_time(t)
+        .and_local_timezone(chrono::Local)
+        .single()
+        .ok_or("Ambiguous local time")?;
     Ok(if today > now { today } else { today + chrono::Duration::days(1) })
 }
 
@@ -160,7 +172,11 @@ pub fn create_job(name: &str, kind: &str, message: &str, timing: Timing, deliver
         prompt: message.trim().to_string(),
         interval_minutes: 0,
         enabled: true,
-        deliver_discord: if deliver.is_empty() { crate::discord::is_configured() } else { has("discord") },
+        deliver_discord: if deliver.is_empty() {
+            crate::discord::is_configured()
+        } else {
+            has("discord")
+        },
         last_run: None,
         last_output: None,
         kind: if kind == "prompt" { "prompt".into() } else { "reminder".into() },
@@ -277,12 +293,17 @@ pub async fn send_discord_notification(webhook_url: &str, content: &str, title: 
 pub fn send_desktop_notification(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
-        let _ = std::process::Command::new("notify-send").args(["-a", "Toby Bot", &title, &body]).output();
+        let _ = std::process::Command::new("notify-send")
+            .args(["-a", "Toby Bot", &title, &body])
+            .output();
     });
 }
 
 fn parse_local(s: &str) -> Option<chrono::DateTime<chrono::Local>> {
-    chrono::NaiveDateTime::parse_from_str(s, TIME_FMT).ok()?.and_local_timezone(chrono::Local).single()
+    chrono::NaiveDateTime::parse_from_str(s, TIME_FMT)
+        .ok()?
+        .and_local_timezone(chrono::Local)
+        .single()
 }
 
 fn is_due(job: &CronJob, now: chrono::DateTime<chrono::Local>) -> bool {
@@ -317,8 +338,16 @@ pub async fn run_job(app: &AppHandle, job: &CronJob) -> Result<String, String> {
     mark_running(&job.id, false);
     let output = output?;
     record_job_result(&job.id, Some(output.clone()));
-    let title = if job.kind == "reminder" { format!("Reminder: {}", job.name) } else { job.name.clone() };
-    let ch = crate::notify::Channels { desktop: job.deliver_desktop, discord: job.deliver_discord, speak: job.speak };
+    let title = if job.kind == "reminder" {
+        format!("Reminder: {}", job.name)
+    } else {
+        job.name.clone()
+    };
+    let ch = crate::notify::Channels {
+        desktop: job.deliver_desktop,
+        discord: job.deliver_discord,
+        speak: job.speak,
+    };
     crate::notify::deliver(Some(app), &title, &output, ch).await;
     let _ = app.emit("cron-job-completed", serde_json::json!({ "name": job.name, "output": output }));
     Ok(output)

@@ -76,7 +76,10 @@ async fn duckduckgo(query: &str) -> Result<Vec<(String, String, String)>, String
     let mut out = Vec::new();
     for block in html.split("class=\"result__a\"").skip(1) {
         let href = attr_value(block, "href=\"").unwrap_or_default();
-        let title = block.split_once('>').map(|(_, rest)| rest.split("</a>").next().unwrap_or("")).unwrap_or("");
+        let title = block
+            .split_once('>')
+            .map(|(_, rest)| rest.split("</a>").next().unwrap_or(""))
+            .unwrap_or("");
         let snippet = block
             .split_once("class=\"result__snippet\"")
             .and_then(|(_, rest)| rest.split_once('>'))
@@ -98,7 +101,11 @@ fn attr_value(s: &str, prefix: &str) -> Option<String> {
 }
 
 fn resolve_ddg_link(href: &str) -> String {
-    let full = if href.starts_with("//") { format!("https:{href}") } else { href.to_string() };
+    let full = if href.starts_with("//") {
+        format!("https:{href}")
+    } else {
+        href.to_string()
+    };
     if let Ok(url) = reqwest::Url::parse(&full) {
         if url.path().starts_with("/l/") {
             if let Some((_, target)) = url.query_pairs().find(|(k, _)| k == "uddg") {
@@ -132,7 +139,7 @@ fn is_internal(ip: IpAddr) -> bool {
 }
 
 /// Refuses loopback, private, link-local and other internal addresses so a prompt-injected
-/// page cannot make Hermes probe local services (Ollama, routers, etc.). Returns the checked
+/// page cannot make Toby Bot probe local services (Ollama, routers, etc.). Returns the checked
 /// addresses so the request can be pinned to them (a second DNS lookup could be rebound).
 async fn ensure_public(url: &reqwest::Url) -> Result<Vec<SocketAddr>, String> {
     if !matches!(url.scheme(), "http" | "https") {
@@ -238,7 +245,19 @@ pub fn html_to_text(html: &str) -> String {
         s = remove_blocks(&s, tag);
     }
     // Keep some structure: block-level tags become newlines.
-    for tag in ["</p>", "<br", "</div>", "</li>", "</h1>", "</h2>", "</h3>", "</h4>", "</tr>", "</section>", "</article>"] {
+    for tag in [
+        "</p>",
+        "<br",
+        "</div>",
+        "</li>",
+        "</h1>",
+        "</h2>",
+        "</h3>",
+        "</h4>",
+        "</tr>",
+        "</section>",
+        "</article>",
+    ] {
         s = s.replace(tag, &format!("\n{tag}"));
         s = s.replace(&tag.to_uppercase(), &format!("\n{tag}"));
     }

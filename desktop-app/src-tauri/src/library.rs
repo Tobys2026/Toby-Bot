@@ -20,7 +20,9 @@ const CHUNK_CHARS: usize = 1200;
 const CHUNK_OVERLAP: usize = 200;
 /// Read through `attachments::document_text` (LibreOffice / calamine).
 const DOC_EXTS: &[&str] = &["docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "xlsx", "xls", "ods"];
-const TEXT_EXTS: &[&str] = &["md", "txt", "rst", "org", "csv", "json", "yaml", "yml", "toml", "html", "rs", "py", "js", "ts", "sh", "c", "cpp", "h", "go", "java"];
+const TEXT_EXTS: &[&str] = &[
+    "md", "txt", "rst", "org", "csv", "json", "yaml", "yml", "toml", "html", "rs", "py", "js", "ts", "sh", "c", "cpp", "h", "go", "java",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Chunk {
@@ -47,12 +49,15 @@ pub struct LibraryStatus {
 }
 
 fn index_path() -> PathBuf {
-    crate::settings::hermes_dir().join("library_index.json")
+    crate::settings::data_dir().join("library_index.json")
 }
 
 fn load_index() -> Arc<Index> {
     let meta = std::fs::metadata(index_path()).ok();
-    let stamp = (meta.as_ref().and_then(|m| m.modified().ok()), meta.as_ref().map(|m| m.len()).unwrap_or(0));
+    let stamp = (
+        meta.as_ref().and_then(|m| m.modified().ok()),
+        meta.as_ref().map(|m| m.len()).unwrap_or(0),
+    );
     let mut cache = INDEX_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((modified, len, idx)) = cache.as_ref() {
         if (*modified, *len) == stamp {
@@ -154,15 +159,24 @@ async fn embed(model: &str, inputs: &[String]) -> Result<Vec<Vec<f32>>, String> 
     if !res.status().is_success() {
         let body = res.text().await.unwrap_or_default();
         if body.contains("not found") {
-            return Err(format!("Embedding model '{model}' is not installed. Install it from Models (ollama pull {model})."));
+            return Err(format!(
+                "Embedding model '{model}' is not installed. Install it from Models (ollama pull {model})."
+            ));
         }
         return Err(format!("Embedding failed: {body}"));
     }
     let val: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
-    let arr = val.get("embeddings").and_then(|e| e.as_array()).ok_or("No embeddings in response")?;
+    let arr = val
+        .get("embeddings")
+        .and_then(|e| e.as_array())
+        .ok_or("No embeddings in response")?;
     Ok(arr
         .iter()
-        .map(|v| v.as_array().map(|xs| xs.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default())
+        .map(|v| {
+            v.as_array()
+                .map(|xs| xs.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())
+                .unwrap_or_default()
+        })
         .collect())
 }
 
@@ -184,7 +198,10 @@ pub async fn reindex() -> Result<LibraryStatus, String> {
 
     let mut idx: Index = (*load_index()).clone();
     if idx.model != model {
-        idx = Index { model: model.clone(), ..Default::default() };
+        idx = Index {
+            model: model.clone(),
+            ..Default::default()
+        };
     }
     let present: HashMap<String, u64> = files.iter().map(|p| (p.to_string_lossy().to_string(), mtime(p))).collect();
     let stale: Vec<String> = idx
@@ -203,14 +220,20 @@ pub async fn reindex() -> Result<LibraryStatus, String> {
             continue;
         }
         let doc_path = PathBuf::from(path);
-        let Some(text) = tokio::task::spawn_blocking(move || read_document(&doc_path)).await.ok().flatten() else { continue };
+        let Some(text) = tokio::task::spawn_blocking(move || read_document(&doc_path)).await.ok().flatten() else {
+            continue;
+        };
         let pieces = chunk_text(&text);
         let mut file_chunks = Vec::new();
         for batch in pieces.chunks(16) {
             match embed(&model, batch).await {
                 Ok(vecs) => {
                     for (text, vec) in batch.iter().zip(vecs) {
-                        file_chunks.push(Chunk { path: path.clone(), text: text.clone(), vec });
+                        file_chunks.push(Chunk {
+                            path: path.clone(),
+                            text: text.clone(),
+                            vec,
+                        });
                     }
                 }
                 Err(e) => {
@@ -244,12 +267,18 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
         na += x * x;
         nb += y * y;
     }
-    if na == 0.0 || nb == 0.0 { 0.0 } else { dot / (na.sqrt() * nb.sqrt()) }
+    if na == 0.0 || nb == 0.0 {
+        0.0
+    } else {
+        dot / (na.sqrt() * nb.sqrt())
+    }
 }
 
 fn display_path(p: &str) -> String {
     let dir = library_dir().to_string_lossy().to_string();
-    p.strip_prefix(&dir).map(|s| s.trim_start_matches('/').to_string()).unwrap_or_else(|| p.to_string())
+    p.strip_prefix(&dir)
+        .map(|s| s.trim_start_matches('/').to_string())
+        .unwrap_or_else(|| p.to_string())
 }
 
 pub async fn search(query: &str) -> Result<String, String> {
@@ -263,7 +292,14 @@ pub async fn search(query: &str) -> Result<String, String> {
                     .iter()
                     .take(5)
                     .filter(|(s, _)| *s > 0.3)
-                    .map(|(s, c)| format!("[{}] (score {:.2})\n{}", display_path(&c.path), s, crate::tools::truncate(&c.text, 900)))
+                    .map(|(s, c)| {
+                        format!(
+                            "[{}] (score {:.2})\n{}",
+                            display_path(&c.path),
+                            s,
+                            crate::tools::truncate(&c.text, 900)
+                        )
+                    })
                     .collect();
                 if !out.is_empty() {
                     return Ok(out.join("\n\n"));
@@ -272,7 +308,9 @@ pub async fn search(query: &str) -> Result<String, String> {
         }
     }
     let query = query.to_string();
-    tokio::task::spawn_blocking(move || keyword_search(&query)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || keyword_search(&query))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Chunked text of a document, re-extracted only when the file changes (PDF extraction is slow).
@@ -292,7 +330,12 @@ fn document_chunks(path: &Path) -> Option<Arc<Vec<String>>> {
 }
 
 fn keyword_search(query: &str) -> Result<String, String> {
-    let terms: Vec<String> = query.to_lowercase().split_whitespace().filter(|t| t.len() > 2).map(String::from).collect();
+    let terms: Vec<String> = query
+        .to_lowercase()
+        .split_whitespace()
+        .filter(|t| t.len() > 2)
+        .map(String::from)
+        .collect();
     if terms.is_empty() {
         return Ok("No results.".into());
     }
@@ -305,7 +348,10 @@ fn keyword_search(query: &str) -> Result<String, String> {
             let lower = piece.to_lowercase();
             let score = terms.iter().filter(|t| lower.contains(t.as_str())).count();
             if score > 0 {
-                hits.push((score, format!("[{}]\n{}", display_path(&f.to_string_lossy()), crate::tools::truncate(piece, 900))));
+                hits.push((
+                    score,
+                    format!("[{}]\n{}", display_path(&f.to_string_lossy()), crate::tools::truncate(piece, 900)),
+                ));
             }
         }
     }

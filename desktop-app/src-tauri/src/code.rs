@@ -213,7 +213,10 @@ fn symbol_kind(lang: Lang, node: &tree_sitter::Node) -> Option<&'static str> {
             "internal_module" | "module" => "namespace",
             "variable_declarator" => {
                 let value = node.child_by_field_name("value")?;
-                if matches!(value.kind(), "arrow_function" | "function_expression" | "function" | "generator_function") {
+                if matches!(
+                    value.kind(),
+                    "arrow_function" | "function_expression" | "function" | "generator_function"
+                ) {
                     "function"
                 } else {
                     return None;
@@ -301,7 +304,9 @@ fn symbol_name(lang: Lang, node: &tree_sitter::Node, src: &str) -> String {
                 None => Some(ty),
             }
         }
-        "function_definition" if matches!(lang, Lang::C | Lang::Cpp) => node.child_by_field_name("declarator").and_then(|d| declarator_name(d, src)),
+        "function_definition" if matches!(lang, Lang::C | Lang::Cpp) => {
+            node.child_by_field_name("declarator").and_then(|d| declarator_name(d, src))
+        }
         "pair" => field("key").map(|k| k.trim_matches('"').to_string()),
         "rule_set" => Some(node_text(node, src).split('{').next().unwrap_or("").to_string()),
         "media_statement" | "keyframes_statement" => Some(node_text(node, src).split('{').next().unwrap_or("").to_string()),
@@ -332,7 +337,13 @@ pub fn outline(lang: Lang, src: &str) -> Vec<Symbol> {
                 Some(p) if p.kind() == "decorated_definition" => p.start_position().row,
                 _ => node.start_position().row,
             };
-            out.push(Symbol { kind, name: symbol_name(lang, &node, src), start_line: start + 1, end_line: node.end_position().row + 1, depth });
+            out.push(Symbol {
+                kind,
+                name: symbol_name(lang, &node, src),
+                start_line: start + 1,
+                end_line: node.end_position().row + 1,
+                depth,
+            });
             child_depth = depth + 1;
             child_parent = Some(kind);
         }
@@ -349,7 +360,16 @@ pub fn outline(lang: Lang, src: &str) -> Vec<Symbol> {
 pub fn format_outline(symbols: &[Symbol], max_lines: usize) -> String {
     let mut lines: Vec<String> = symbols
         .iter()
-        .map(|s| format!("{}{} {}  (lines {}-{})", "  ".repeat(s.depth), s.kind, s.name, s.start_line, s.end_line))
+        .map(|s| {
+            format!(
+                "{}{} {}  (lines {}-{})",
+                "  ".repeat(s.depth),
+                s.kind,
+                s.name,
+                s.start_line,
+                s.end_line
+            )
+        })
         .collect();
     if lines.len() > max_lines {
         let extra = lines.len() - max_lines;
@@ -371,7 +391,11 @@ pub fn find_symbols<'a>(symbols: &'a [Symbol], query: &str) -> Vec<&'a Symbol> {
             let nested: Vec<&Symbol> = exact
                 .iter()
                 .copied()
-                .filter(|s| symbols.iter().any(|p| p.name.contains(outer) && p.start_line <= s.start_line && p.end_line >= s.end_line && p.depth < s.depth))
+                .filter(|s| {
+                    symbols
+                        .iter()
+                        .any(|p| p.name.contains(outer) && p.start_line <= s.start_line && p.end_line >= s.end_line && p.depth < s.depth)
+                })
                 .collect();
             if !nested.is_empty() {
                 return nested;
@@ -414,9 +438,19 @@ pub fn syntax_issues(lang: Lang, src: &str) -> Vec<SyntaxIssue> {
                 format!("Missing `{}`", node.kind())
             } else {
                 let snippet = one_line(node_text(&node, src).lines().next().unwrap_or(""), 40);
-                if snippet.is_empty() { "Syntax error".to_string() } else { format!("Syntax error near `{snippet}`") }
+                if snippet.is_empty() {
+                    "Syntax error".to_string()
+                } else {
+                    format!("Syntax error near `{snippet}`")
+                }
             };
-            out.push(SyntaxIssue { line: s.row + 1, column: s.column + 1, end_line: e.row + 1, end_column: e.column + 1, message });
+            out.push(SyntaxIssue {
+                line: s.row + 1,
+                column: s.column + 1,
+                end_line: e.row + 1,
+                end_column: e.column + 1,
+                message,
+            });
             continue;
         }
         if node.has_error() {
@@ -473,16 +507,20 @@ fn run_checker(program: &str, args: &[&str], input: &str) -> Option<String> {
 /// `return` outside a function). Returns the error text, or None if it passes or no checker exists.
 pub fn compiler_check(lang: Lang, src: &str) -> Option<String> {
     match lang {
-        Lang::Python => run_checker(
-            "python3",
-            &["-c", "import sys\ncompile(sys.stdin.read(), '<file>', 'exec')"],
-            src,
-        )
-        .map(|e| e.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")),
+        Lang::Python => run_checker("python3", &["-c", "import sys\ncompile(sys.stdin.read(), '<file>', 'exec')"], src).map(|e| {
+            e.lines()
+                .rev()
+                .take(4)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n")
+        }),
         Lang::Bash => run_checker("bash", &["-n"], src),
         Lang::Json => serde_json::from_str::<Value>(src).err().map(|e| format!("Invalid JSON: {e}")),
         Lang::JavaScript => {
-            let path = std::path::PathBuf::from(format!("/dev/shm/hermes-check-{}.mjs", crate::uuid_simple()));
+            let path = std::path::PathBuf::from(format!("/dev/shm/tobybot-check-{}.mjs", crate::uuid_simple()));
             std::fs::write(&path, src).ok()?;
             let res = run_checker("node", &["--check", &path.to_string_lossy()], "");
             let _ = std::fs::remove_file(&path);
@@ -531,7 +569,11 @@ fn val_str(v: &Value, keys: &[&str]) -> Option<String> {
 
 fn val_usize(v: &Value, keys: &[&str]) -> Option<usize> {
     keys.iter().find_map(|k| {
-        v.get(*k).and_then(|x| x.as_u64().map(|n| n as usize).or_else(|| x.as_str().and_then(|s| s.trim().parse().ok())))
+        v.get(*k).and_then(|x| {
+            x.as_u64()
+                .map(|n| n as usize)
+                .or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))
+        })
     })
 }
 
@@ -640,16 +682,28 @@ impl LineIndex {
     /// End of `line`, newline excluded.
     fn end_excl(&self, src: &str, line: usize) -> usize {
         let e = self.end_incl(line);
-        if e > 0 && src.as_bytes().get(e - 1) == Some(&b'\n') { e - 1 } else { e }
+        if e > 0 && src.as_bytes().get(e - 1) == Some(&b'\n') {
+            e - 1
+        } else {
+            e
+        }
     }
 }
 
 fn normalize(s: &str) -> (String, bool) {
-    if s.contains("\r\n") { (s.replace("\r\n", "\n"), true) } else { (s.to_string(), false) }
+    if s.contains("\r\n") {
+        (s.replace("\r\n", "\n"), true)
+    } else {
+        (s.to_string(), false)
+    }
 }
 
 fn restore(s: String, crlf: bool) -> String {
-    if crlf { s.replace('\n', "\r\n") } else { s }
+    if crlf {
+        s.replace('\n', "\r\n")
+    } else {
+        s
+    }
 }
 
 /// Lines like `   12  code` copied from numbered tool output.
@@ -770,7 +824,12 @@ pub fn closest_window(file_lines: &[&str], old: &[&str]) -> Option<(usize, f32)>
     candidates
         .into_iter()
         .take(200)
-        .map(|s| (s, similar::TextDiff::from_chars(keys[s..s + n].join("\n").as_str(), old_joined.as_str()).ratio()))
+        .map(|s| {
+            (
+                s,
+                similar::TextDiff::from_chars(keys[s..s + n].join("\n").as_str(), old_joined.as_str()).ratio(),
+            )
+        })
         .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
 }
 
@@ -781,7 +840,9 @@ fn locate(src: &str, idx: &LineIndex, k: usize, e: &EditSpec) -> Result<(usize, 
 
     if let Some(after) = e.insert_after_line.filter(|_| e.old_text.is_none()) {
         if after > total {
-            return Err(format!("Edit {k}: insert_after_line {after} is past the end of the file ({total} lines)."));
+            return Err(format!(
+                "Edit {k}: insert_after_line {after} is past the end of the file ({total} lines)."
+            ));
         }
         if e.new_text.is_empty() {
             return Err(format!("Edit {k}: nothing to insert (new_text is empty)."));
@@ -848,7 +909,11 @@ fn locate(src: &str, idx: &LineIndex, k: usize, e: &EditSpec) -> Result<(usize, 
     // 2. Copied from numbered output.
     if let Some(stripped) = strip_line_numbers(old) {
         let new = strip_line_numbers(&e.new_text).unwrap_or_else(|| e.new_text.clone());
-        let retry = EditSpec { old_text: Some(stripped), new_text: new, ..e.clone() };
+        let retry = EditSpec {
+            old_text: Some(stripped),
+            new_text: new,
+            ..e.clone()
+        };
         return locate(src, idx, k, &retry);
     }
 
@@ -869,7 +934,10 @@ fn locate(src: &str, idx: &LineIndex, k: usize, e: &EditSpec) -> Result<(usize, 
             (_, Some(hint)) => *starts.iter().min_by_key(|s| (*s + 1).abs_diff(hint)).expect("non-empty"),
             (c, None) => {
                 let lines: Vec<String> = starts.iter().map(|s| (s + 1).to_string()).collect();
-                return Err(format!("Edit {k}: old_text matches {c} places (lines {}). Add start_line to pick one.", lines.join(", ")));
+                return Err(format!(
+                    "Edit {k}: old_text matches {c} places (lines {}). Add start_line to pick one.",
+                    lines.join(", ")
+                ));
             }
         };
         let first_old = old_lines.iter().find(|l| !l.trim().is_empty()).copied().unwrap_or("");
@@ -898,7 +966,11 @@ fn locate(src: &str, idx: &LineIndex, k: usize, e: &EditSpec) -> Result<(usize, 
 }
 
 fn line_count(s: &str) -> usize {
-    if s.is_empty() { 0 } else { s.lines().count() }
+    if s.is_empty() {
+        0
+    } else {
+        s.lines().count()
+    }
 }
 
 fn assemble(src: &str, hunks: &[&Hunk]) -> String {
@@ -928,11 +1000,19 @@ pub fn apply_edits(original: &str, edits: &[EditSpec], opts: &EditOptions) -> Re
         let (start, end, new_text, matched) = locate(&src, &idx, k, &e)?;
         let start_line = idx.line_of(start) + 1;
         let end_line = if end > start { idx.line_of(end - 1) + 1 } else { start_line - 1 };
-        let start_line = if end == start && start == src.len() && !src.is_empty() { idx.count() + 1 } else { start_line };
+        let start_line = if end == start && start == src.len() && !src.is_empty() {
+            idx.count() + 1
+        } else {
+            start_line
+        };
         let end_line = if end == start { start_line - 1 } else { end_line };
 
         if let Some((lo, hi)) = opts.scope {
-            let inside = if end == start { start_line > lo.saturating_sub(1) && start_line <= hi + 1 } else { start_line >= lo && end_line <= hi };
+            let inside = if end == start {
+                start_line > lo.saturating_sub(1) && start_line <= hi + 1
+            } else {
+                start_line >= lo && end_line <= hi
+            };
             if !inside {
                 return Err(format!(
                     "Edit {k} changes lines {start_line}-{end_line}, but only lines {lo}-{hi} (the user's selection) may change. Keep every edit inside the selection."
@@ -947,7 +1027,18 @@ pub fn apply_edits(original: &str, edits: &[EditSpec], opts: &EditOptions) -> Re
                 "Edit {k} would delete {removed} lines and add only {added}. Change only the lines that need fixing. If removing that code really is what the user asked for, retry with allow_large_deletion=true."
             ));
         }
-        hunks.push(Hunk { index: k, start_line, end_line, new_start_line: 0, new_end_line: 0, old_text, new_text, matched, start, end });
+        hunks.push(Hunk {
+            index: k,
+            start_line,
+            end_line,
+            new_start_line: 0,
+            new_end_line: 0,
+            old_text,
+            new_text,
+            matched,
+            start,
+            end,
+        });
     }
 
     let mut order: Vec<usize> = (0..hunks.len()).collect();
@@ -955,7 +1046,10 @@ pub fn apply_edits(original: &str, edits: &[EditSpec], opts: &EditOptions) -> Re
     for w in order.windows(2) {
         let (a, b) = (&hunks[w[0]], &hunks[w[1]]);
         if a.end > b.start || (a.start == b.start && a.end > a.start && b.end > b.start) {
-            return Err(format!("Edits {} and {} change overlapping text. Combine them into one edit.", a.index, b.index));
+            return Err(format!(
+                "Edits {} and {} change overlapping text. Combine them into one edit.",
+                a.index, b.index
+            ));
         }
     }
 
@@ -964,7 +1058,11 @@ pub fn apply_edits(original: &str, edits: &[EditSpec], opts: &EditOptions) -> Re
     for &i in &order {
         let h = &mut hunks[i];
         let added = line_count(&h.new_text) as isize;
-        let removed = if h.end > h.start { (h.end_line + 1 - h.start_line) as isize } else { 0 };
+        let removed = if h.end > h.start {
+            (h.end_line + 1 - h.start_line) as isize
+        } else {
+            0
+        };
         h.new_start_line = (h.start_line as isize + line_delta).max(1) as usize;
         h.new_end_line = (h.new_start_line as isize + added - 1).max(h.new_start_line as isize - 1) as usize;
         line_delta += added - removed;
@@ -978,7 +1076,10 @@ pub fn apply_edits(original: &str, edits: &[EditSpec], opts: &EditOptions) -> Re
             "These edits would shrink the file from {before} to {after} lines. Change only what needs fixing. If that much removal really is intended, retry with allow_large_deletion=true."
         ));
     }
-    Ok(EditOutcome { content: restore(content, crlf), hunks })
+    Ok(EditOutcome {
+        content: restore(content, crlf),
+        hunks,
+    })
 }
 
 /// Re-applies only the hunks whose index is in `keep` (used when the user accepts some changes).
@@ -991,7 +1092,11 @@ pub fn apply_subset(original: &str, hunks: &[Hunk], keep: &[usize]) -> String {
 
 /// Unified diff for approval cards.
 pub fn unified_diff(before: &str, after: &str, context: usize) -> String {
-    similar::TextDiff::from_lines(before, after).unified_diff().context_radius(context).header("before", "after").to_string()
+    similar::TextDiff::from_lines(before, after)
+        .unified_diff()
+        .context_radius(context)
+        .header("before", "after")
+        .to_string()
 }
 
 /// The changed regions of `content` with line numbers, so the model can check its own work.
@@ -1012,7 +1117,13 @@ pub fn describe_result(content: &str, hunks: &[Hunk], max_lines: usize) -> Strin
         }
         let from = h.new_start_line.saturating_sub(1).max(1);
         let to = (h.new_end_line + 1).min(lines.len()).min(from + (max_lines - used).max(3));
-        out.push(format!("Edit {} (now lines {}-{}):\n{}", h.index, h.new_start_line, h.new_end_line, numbered(&lines, from, to)));
+        out.push(format!(
+            "Edit {} (now lines {}-{}):\n{}",
+            h.index,
+            h.new_start_line,
+            h.new_end_line,
+            numbered(&lines, from, to)
+        ));
         used += to + 1 - from;
     }
     out.join("\n")
@@ -1023,7 +1134,11 @@ mod tests {
     use super::*;
 
     fn edit(old: &str, new: &str) -> EditSpec {
-        EditSpec { old_text: Some(old.into()), new_text: new.into(), ..Default::default() }
+        EditSpec {
+            old_text: Some(old.into()),
+            new_text: new.into(),
+            ..Default::default()
+        }
     }
 
     const PY: &str = "import os\n\n\ndef load(path):\n    with open(path) as f:\n        return f.read()\n\n\nclass Store:\n    def get(self, key):\n        return self.data[key]\n\n    def put(self, key, value):\n        self.data[key] = value\n";
@@ -1032,7 +1147,10 @@ mod tests {
     fn exact_edits_apply_together() {
         let out = apply_edits(
             PY,
-            &[edit("return f.read()", "return f.read().strip()"), edit("self.data[key] = value", "self.data[key] = value\n        self.dirty = True")],
+            &[
+                edit("return f.read()", "return f.read().strip()"),
+                edit("self.data[key] = value", "self.data[key] = value\n        self.dirty = True"),
+            ],
             &EditOptions::default(),
         )
         .unwrap();
@@ -1044,14 +1162,30 @@ mod tests {
 
     #[test]
     fn indentation_differences_are_tolerated_and_fixed() {
-        let out = apply_edits(PY, &[edit("def get(self, key):\n    return self.data[key]", "def get(self, key):\n    return self.data.get(key)")], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            PY,
+            &[edit(
+                "def get(self, key):\n    return self.data[key]",
+                "def get(self, key):\n    return self.data.get(key)",
+            )],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert!(out.content.contains("    def get(self, key):\n        return self.data.get(key)\n"));
         assert_eq!(out.hunks[0].matched, "whitespace-tolerant");
     }
 
     #[test]
     fn numbered_copies_are_understood() {
-        let out = apply_edits(PY, &[edit("   11          return self.data[key]", "   11          return self.data.get(key)")], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            PY,
+            &[edit(
+                "   11          return self.data[key]",
+                "   11          return self.data.get(key)",
+            )],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert!(out.content.contains("        return self.data.get(key)\n"));
     }
 
@@ -1060,7 +1194,15 @@ mod tests {
         let src = "a = 1\nb = 2\na = 1\n";
         let err = apply_edits(src, &[edit("a = 1", "a = 3")], &EditOptions::default()).unwrap_err();
         assert!(err.contains("2 times"), "{err}");
-        let ok = apply_edits(src, &[EditSpec { start_line: Some(3), ..edit("a = 1", "a = 3") }], &EditOptions::default()).unwrap();
+        let ok = apply_edits(
+            src,
+            &[EditSpec {
+                start_line: Some(3),
+                ..edit("a = 1", "a = 3")
+            }],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert_eq!(ok.content, "a = 1\nb = 2\na = 3\n");
         let err = apply_edits(PY, &[edit("return self.dta[ky]", "x")], &EditOptions::default()).unwrap_err();
         assert!(err.contains("closest text is lines 11-11"), "{err}");
@@ -1072,15 +1214,31 @@ mod tests {
         let chunk: String = (5..25).map(|i| format!("line {i}\n")).collect();
         let err = apply_edits(&big, &[edit(&chunk, "")], &EditOptions::default()).unwrap_err();
         assert!(err.contains("would delete 20 lines"), "{err}");
-        let ok = apply_edits(&big, &[edit(&chunk, "")], &EditOptions { allow_large_deletion: true, ..Default::default() }).unwrap();
+        let ok = apply_edits(
+            &big,
+            &[edit(&chunk, "")],
+            &EditOptions {
+                allow_large_deletion: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(ok.content.lines().count(), 20);
-        let err = apply_edits(&big, &[edit("line 3\nline 4", "x"), edit("line 4\nline 5", "y")], &EditOptions::default()).unwrap_err();
+        let err = apply_edits(
+            &big,
+            &[edit("line 3\nline 4", "x"), edit("line 4\nline 5", "y")],
+            &EditOptions::default(),
+        )
+        .unwrap_err();
         assert!(err.contains("overlapping"), "{err}");
     }
 
     #[test]
     fn selection_scope_is_enforced() {
-        let opts = EditOptions { scope: Some((9, 11)), ..Default::default() };
+        let opts = EditOptions {
+            scope: Some((9, 11)),
+            ..Default::default()
+        };
         assert!(apply_edits(PY, &[edit("return self.data[key]", "return None")], &opts).is_ok());
         let err = apply_edits(PY, &[edit("import os", "import sys")], &opts).unwrap_err();
         assert!(err.contains("only lines 9-11"), "{err}");
@@ -1089,11 +1247,39 @@ mod tests {
     #[test]
     fn line_ranges_inserts_and_deletes() {
         let src = "a\nb\nc\n";
-        let out = apply_edits(src, &[EditSpec { start_line: Some(2), end_line: Some(2), new_text: "B".into(), ..Default::default() }], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            src,
+            &[EditSpec {
+                start_line: Some(2),
+                end_line: Some(2),
+                new_text: "B".into(),
+                ..Default::default()
+            }],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert_eq!(out.content, "a\nB\nc\n");
-        let out = apply_edits(src, &[EditSpec { insert_after_line: Some(0), new_text: "top".into(), ..Default::default() }], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            src,
+            &[EditSpec {
+                insert_after_line: Some(0),
+                new_text: "top".into(),
+                ..Default::default()
+            }],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert_eq!(out.content, "top\na\nb\nc\n");
-        let out = apply_edits(src, &[EditSpec { insert_after_line: Some(3), new_text: "d".into(), ..Default::default() }], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            src,
+            &[EditSpec {
+                insert_after_line: Some(3),
+                new_text: "d".into(),
+                ..Default::default()
+            }],
+            &EditOptions::default(),
+        )
+        .unwrap();
         assert_eq!(out.content, "a\nb\nc\nd\n");
         let out = apply_edits(src, &[edit("b", "")], &EditOptions::default()).unwrap();
         assert_eq!(out.content, "a\nc\n");
@@ -1103,7 +1289,15 @@ mod tests {
 
     #[test]
     fn subsets_keep_only_accepted_changes() {
-        let out = apply_edits(PY, &[edit("import os", "import os\nimport sys"), edit("return f.read()", "return f.read().strip()")], &EditOptions::default()).unwrap();
+        let out = apply_edits(
+            PY,
+            &[
+                edit("import os", "import os\nimport sys"),
+                edit("return f.read()", "return f.read().strip()"),
+            ],
+            &EditOptions::default(),
+        )
+        .unwrap();
         let only_second = apply_subset(PY, &out.hunks, &[2]);
         assert!(!only_second.contains("import sys"));
         assert!(only_second.contains("strip()"));
@@ -1114,7 +1308,10 @@ mod tests {
     fn outline_finds_definitions() {
         let syms = outline(Lang::Python, PY);
         let names: Vec<(&str, &str)> = syms.iter().map(|s| (s.kind, s.name.as_str())).collect();
-        assert_eq!(names, vec![("function", "load"), ("class", "Store"), ("method", "get"), ("method", "put")]);
+        assert_eq!(
+            names,
+            vec![("function", "load"), ("class", "Store"), ("method", "get"), ("method", "put")]
+        );
         assert_eq!((syms[1].start_line, syms[1].end_line), (9, 14));
         assert_eq!(find_symbols(&syms, "Store.put")[0].start_line, 13);
 
@@ -1123,7 +1320,10 @@ mod tests {
         assert_eq!(names, vec!["struct A", "impl Display for A", "method fmt", "fn main"]);
 
         let js = "const add = (a, b) => a + b;\nclass K { run() {} }\n";
-        let names: Vec<String> = outline(Lang::JavaScript, js).iter().map(|s| format!("{} {}", s.kind, s.name)).collect();
+        let names: Vec<String> = outline(Lang::JavaScript, js)
+            .iter()
+            .map(|s| format!("{} {}", s.kind, s.name))
+            .collect();
         assert_eq!(names, vec!["function add", "class K", "method run"]);
     }
 

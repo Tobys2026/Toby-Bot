@@ -1,15 +1,21 @@
 {
-  "name": "desktop-app",
+  "name": "toby-bot",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "tauri": "tauri",
     "vendor": "node scripts/vendor-monaco.mjs",
-    "postinstall": "node scripts/vendor-monaco.mjs"
+    "postinstall": "node scripts/vendor-monaco.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write src scripts eslint.config.js",
+    "format:check": "prettier --check src scripts eslint.config.js",
+    "check": "npm run lint && npm run format:check"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2"
   },
   "dependencies": {
     "monaco-editor": "0.57.0",

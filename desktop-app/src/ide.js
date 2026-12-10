@@ -3,18 +3,50 @@
 // one (optionally saying why). Accepted changes are applied as one undoable step; rejections,
 // reasons and later rewrites of Toby Bot's code are what it learns from (see feedback.rs).
 //
-// Uses helpers main.js exposes on window.hermesApp.
+// Uses helpers main.js exposes on window.tobyApp.
 
-const app = () => window.hermesApp;
+const app = () => window.tobyApp;
 const $ = (id) => document.getElementById(id);
 
 const EXT = {
-  python: "py", shell: "sh", javascript: "js", typescript: "ts", rust: "rs", go: "go", c: "c", cpp: "cpp", java: "java",
-  json: "json", css: "css", html: "html", markdown: "md", yaml: "yml", sql: "sql", ini: "toml", xml: "xml", plaintext: "txt",
+  python: "py",
+  shell: "sh",
+  javascript: "js",
+  typescript: "ts",
+  rust: "rs",
+  go: "go",
+  c: "c",
+  cpp: "cpp",
+  java: "java",
+  json: "json",
+  css: "css",
+  html: "html",
+  markdown: "md",
+  yaml: "yml",
+  sql: "sql",
+  ini: "toml",
+  xml: "xml",
+  plaintext: "txt",
 };
 const LANG_LABELS = {
-  plaintext: "Plain text", python: "Python", shell: "Bash", javascript: "JavaScript", typescript: "TypeScript", rust: "Rust", go: "Go",
-  c: "C", cpp: "C++", java: "Java", json: "JSON", css: "CSS", html: "HTML", markdown: "Markdown", yaml: "YAML", sql: "SQL", ini: "TOML/INI", xml: "XML",
+  plaintext: "Plain text",
+  python: "Python",
+  shell: "Bash",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  rust: "Rust",
+  go: "Go",
+  c: "C",
+  cpp: "C++",
+  java: "Java",
+  json: "JSON",
+  css: "CSS",
+  html: "HTML",
+  markdown: "Markdown",
+  yaml: "YAML",
+  sql: "SQL",
+  ini: "TOML/INI",
+  xml: "XML",
 };
 const STORE_KEY = "hermes_ide_session";
 
@@ -37,7 +69,17 @@ let restoring = false;
 function loadMonaco() {
   if (monacoPromise) return monacoPromise;
   monacoPromise = new Promise((resolve, reject) => {
-    const workerFor = { json: "json", css: "css", scss: "css", less: "css", html: "html", handlebars: "html", razor: "html", typescript: "ts", javascript: "ts" };
+    const workerFor = {
+      json: "json",
+      css: "css",
+      scss: "css",
+      less: "css",
+      html: "html",
+      handlebars: "html",
+      razor: "html",
+      typescript: "ts",
+      javascript: "ts",
+    };
     // Same-origin worker scripts: the CSP blocks the blob: workers Monaco makes by default.
     const env = {
       getWorker: (_id, label) => new Worker(`vendor/monaco/workers/${workerFor[label] || "editor"}.worker.js`),
@@ -110,7 +152,8 @@ function guessLanguage(text) {
   if (/^\s*#include\s*[<"]/m.test(t)) return /\b(std::|class |template\s*<|namespace )/.test(t) ? "cpp" : "c";
   if (/\bpublic (static )?(class|void|int)\b/.test(t)) return "java";
   if (/^\s*(def |class \w+(\(.*\))?:|import \w+|from [\w.]+ import )/m.test(t)) return "python";
-  if (/^\s*(interface |type \w+ =|.*: (string|number|boolean)\b)/m.test(t) && /\b(const|let|function)\b/.test(t)) return "typescript";
+  if (/^\s*(interface |type \w+ =|.*: (string|number|boolean)\b)/m.test(t) && /\b(const|let|function)\b/.test(t))
+    return "typescript";
   if (/\b(const|let|var|function)\b|=>|require\(|import .* from /.test(t)) return "javascript";
   if (/^\s*(if \[|for \w+ in |echo |export \w+=|\w+\(\) \{)/m.test(t)) return "shell";
   if (/^\s*[{[]/.test(t)) {
@@ -129,7 +172,17 @@ function bufferName(b) {
 
 function makeBuffer({ name, path = null, language = "plaintext", content = "" }) {
   const model = monaco.editor.createModel(content, language);
-  const b = { id: uid(), name, path, language, model, dirty: false, savedVersion: model.getAlternativeVersionId(), thread: [], tracked: [] };
+  const b = {
+    id: uid(),
+    name,
+    path,
+    language,
+    model,
+    dirty: false,
+    savedVersion: model.getAlternativeVersionId(),
+    thread: [],
+    tracked: [],
+  };
   b.base = path ? fingerprint(content) : null;
   model.onDidChangeContent(() => {
     b.dirty = model.getAlternativeVersionId() !== b.savedVersion;
@@ -333,7 +386,11 @@ async function restore() {
       }
     } else if (item.content) {
       untitledCount += 1;
-      makeBuffer({ name: item.name || `untitled-${untitledCount}.txt`, language: item.language || "plaintext", content: item.content });
+      makeBuffer({
+        name: item.name || `untitled-${untitledCount}.txt`,
+        language: item.language || "plaintext",
+        content: item.content,
+      });
     }
   }
   const b = buffers[saved.active] || buffers[0];
@@ -383,7 +440,9 @@ async function save(b = active, saveAs = false) {
   if (!b) return false;
   let path = b.path;
   if (!path || saveAs) {
-    path = await app().invokeTauri("ide_save_dialog", { name: b.name }).catch(() => null);
+    path = await app()
+      .invokeTauri("ide_save_dialog", { name: b.name })
+      .catch(() => null);
     if (!path) return false;
   }
   const content = b.model.getValue();
@@ -399,7 +458,9 @@ async function save(b = active, saveAs = false) {
   b.savedVersion = b.model.getAlternativeVersionId();
   b.dirty = false;
   b.base = fingerprint(content);
-  const lang = await app().invokeTauri("ide_language_for", { name: b.name, content }).catch(() => b.language);
+  const lang = await app()
+    .invokeTauri("ide_language_for", { name: b.name, content })
+    .catch(() => b.language);
   if (lang && lang !== "plaintext" && lang !== b.language) setLanguage(b, lang);
   renderTabs();
   persist();
@@ -436,7 +497,11 @@ async function runDiagnostics(b, deep) {
   );
   const status = $("code-status");
   if (b === active && status) {
-    status.textContent = d.issues.length ? `${d.issues.length} syntax problem${d.issues.length === 1 ? "" : "s"}` : d.language ? "No syntax errors" : "";
+    status.textContent = d.issues.length
+      ? `${d.issues.length} syntax problem${d.issues.length === 1 ? "" : "s"}`
+      : d.language
+        ? "No syntax errors"
+        : "";
     status.classList.toggle("bad", d.issues.length > 0);
   }
 }
@@ -467,7 +532,8 @@ function updateScope() {
   if (toggle.disabled) toggle.checked = true;
   toggle.disabled = false;
   row.classList.remove("disabled");
-  label.textContent = lines[0] === lines[1] ? `Only change line ${lines[0]}` : `Only change lines ${lines[0]}–${lines[1]}`;
+  label.textContent =
+    lines[0] === lines[1] ? `Only change line ${lines[0]}` : `Only change lines ${lines[0]}–${lines[1]}`;
 }
 
 // --- AI-written regions (to learn from the user's rewrites) ------------------------------
@@ -491,11 +557,16 @@ function trackAccepted(b, hunks, accepted) {
       if (accepted.includes(h.index) && added > 0) {
         const start = h.start_line + delta;
         decorations.push({
-          range: new monaco.Range(start, 1, start + added - 1, b.model.getLineMaxColumn(Math.min(start + added - 1, b.model.getLineCount()))),
+          range: new monaco.Range(
+            start,
+            1,
+            start + added - 1,
+            b.model.getLineMaxColumn(Math.min(start + added - 1, b.model.getLineCount())),
+          ),
           options: {
             isWholeLine: true,
             className: "hermes-ai-line",
-            linesDecorationsClassName: "hermes-ai-gutter",
+            linesDecorationsClassName: "toby-ai-gutter",
             stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges,
             hoverMessage: { value: "Written by Toby Bot" },
           },
@@ -515,12 +586,26 @@ function reportRewrites(b) {
   }
   for (const t of b.tracked) {
     const range = b.model.getDecorationRange(t.id);
-    const now = range ? b.model.getValueInRange(new monaco.Range(range.startLineNumber, 1, range.endLineNumber, b.model.getLineMaxColumn(range.endLineNumber))) : "";
+    const now = range
+      ? b.model.getValueInRange(
+          new monaco.Range(
+            range.startLineNumber,
+            1,
+            range.endLineNumber,
+            b.model.getLineMaxColumn(range.endLineNumber),
+          ),
+        )
+      : "";
     if (now.trim() !== t.text.trim()) {
-      app().invokeTauri("ide_record_rewrite", { name: b.name, language: b.language, proposed: t.text, userVersion: now }).catch(() => {});
+      app()
+        .invokeTauri("ide_record_rewrite", { name: b.name, language: b.language, proposed: t.text, userVersion: now })
+        .catch(() => {});
     }
   }
-  b.model.deltaDecorations(b.tracked.map((t) => t.id), []);
+  b.model.deltaDecorations(
+    b.tracked.map((t) => t.id),
+    [],
+  );
   b.tracked = [];
 }
 
@@ -614,7 +699,8 @@ async function send(text) {
       if (rows.has(t.id)) rows.get(t.id).replaceWith(row);
       else tools.appendChild(row);
       rows.set(t.id, row);
-      status.textContent = t.name === "propose_edits" && t.status === "running" ? "Waiting for your review…" : "Working…";
+      status.textContent =
+        t.name === "propose_edits" && t.status === "running" ? "Waiting for your review…" : "Working…";
       host.scrollTop = host.scrollHeight;
     }),
     ev.listen("agent-approval", (e) => {
@@ -679,7 +765,15 @@ function applyContent(b, content) {
     range = new monaco.Range(start + 1, 1, endOld + 1, model.getLineMaxColumn(endOld + 1));
     if (endNew < start) {
       // Pure deletion: take a line break with the removed lines.
-      range = endOld + 2 <= model.getLineCount() ? new monaco.Range(start + 1, 1, endOld + 2, 1) : new monaco.Range(Math.max(start, 1), start > 0 ? model.getLineMaxColumn(start) : 1, endOld + 1, model.getLineMaxColumn(endOld + 1));
+      range =
+        endOld + 2 <= model.getLineCount()
+          ? new monaco.Range(start + 1, 1, endOld + 2, 1)
+          : new monaco.Range(
+              Math.max(start, 1),
+              start > 0 ? model.getLineMaxColumn(start) : 1,
+              endOld + 1,
+              model.getLineMaxColumn(endOld + 1),
+            );
       text = "";
     }
   } else {
@@ -687,12 +781,21 @@ function applyContent(b, content) {
     range = new monaco.Range(start + 1, 1, start + 1, 1);
     text += eol;
     if (start >= model.getLineCount()) {
-      range = new monaco.Range(model.getLineCount(), model.getLineMaxColumn(model.getLineCount()), model.getLineCount(), model.getLineMaxColumn(model.getLineCount()));
+      range = new monaco.Range(
+        model.getLineCount(),
+        model.getLineMaxColumn(model.getLineCount()),
+        model.getLineCount(),
+        model.getLineMaxColumn(model.getLineCount()),
+      );
       text = eol + newLines.slice(start, endNew + 1).join(eol);
     }
   }
   model.pushStackElement();
-  model.pushEditOperations(editor && editor.getModel() === model ? editor.getSelections() : [], [{ range, text }], () => null);
+  model.pushEditOperations(
+    editor && editor.getModel() === model ? editor.getSelections() : [],
+    [{ range, text }],
+    () => null,
+  );
   model.pushStackElement();
   if (model.getValue() !== content) {
     // Line-ending or edge-case mismatch: fall back to replacing everything.
@@ -703,7 +806,9 @@ function applyContent(b, content) {
 
 async function stopAssistant() {
   if (!busy) return;
-  await app().invokeTauri("stop_response", { turnId: busy.turnId }).catch(() => {});
+  await app()
+    .invokeTauri("stop_response", { turnId: busy.turnId })
+    .catch(() => {});
 }
 
 // --- review ------------------------------------------------------------------------------
@@ -728,7 +833,10 @@ function openReview(p) {
     fontSize: 13,
     scrollBeyondLastLine: false,
   });
-  review.models = [monaco.editor.createModel(p.original, b.language), monaco.editor.createModel(p.proposed, b.language)];
+  review.models = [
+    monaco.editor.createModel(p.original, b.language),
+    monaco.editor.createModel(p.proposed, b.language),
+  ];
   diffEditor.setModel({ original: review.models[0], modified: review.models[1] });
   setTimeout(() => focusHunk(p.hunks[0]), 150);
   renderReview();
@@ -744,7 +852,8 @@ function focusHunk(h) {
 
 function hunkTitle(h) {
   if (h.end_line < h.start_line) return `Insert after line ${h.start_line - 1}`;
-  if (!h.new_text) return h.start_line === h.end_line ? `Delete line ${h.start_line}` : `Delete lines ${h.start_line}–${h.end_line}`;
+  if (!h.new_text)
+    return h.start_line === h.end_line ? `Delete line ${h.start_line}` : `Delete lines ${h.start_line}–${h.end_line}`;
   return h.start_line === h.end_line ? `Line ${h.start_line}` : `Lines ${h.start_line}–${h.end_line}`;
 }
 
@@ -792,7 +901,8 @@ function renderReview() {
       btn.addEventListener("click", () => {
         d.accept = btn.dataset.v === "accept";
         renderReview();
-        if (!d.accept) setTimeout(() => $("code-review-panel").querySelectorAll(".review-reason")[h.index - 1]?.focus(), 0);
+        if (!d.accept)
+          setTimeout(() => $("code-review-panel").querySelectorAll(".review-reason")[h.index - 1]?.focus(), 0);
       }),
     );
     list.appendChild(card);
@@ -813,10 +923,17 @@ async function submitReview() {
   if (!review) return;
   const r = review;
   const accepted = r.hunks.filter((h) => r.decisions[h.index].accept).map((h) => h.index);
-  const rejected = r.hunks.filter((h) => !r.decisions[h.index].accept).map((h) => ({ index: h.index, reason: r.decisions[h.index].reason.trim() }));
-  $("code-review-panel").querySelectorAll("button").forEach((x) => (x.disabled = true));
+  const rejected = r.hunks
+    .filter((h) => !r.decisions[h.index].accept)
+    .map((h) => ({ index: h.index, reason: r.decisions[h.index].reason.trim() }));
+  $("code-review-panel")
+    .querySelectorAll("button")
+    .forEach((x) => (x.disabled = true));
   try {
-    const content = await app().invokeTauri("ide_review", { id: r.id, decision: { accepted, rejected, comment: (r.comment || "").trim() } });
+    const content = await app().invokeTauri("ide_review", {
+      id: r.id,
+      decision: { accepted, rejected, comment: (r.comment || "").trim() },
+    });
     const b = buffers.find((x) => x.id === r.buffer_id);
     if (b) {
       applyContent(b, content);
@@ -859,7 +976,9 @@ async function runActive() {
   $("code-stop-btn").hidden = false;
   editor.layout();
   try {
-    await app().invokeTauri("ide_run", { request: { run_id: runId, name: b.name, path: b.path, language: b.language, content: b.model.getValue() } });
+    await app().invokeTauri("ide_run", {
+      request: { run_id: runId, name: b.name, path: b.path, language: b.language, content: b.model.getValue() },
+    });
   } catch (e) {
     pre.textContent += `${e}\n`;
     finishRun(null, 0);
@@ -869,7 +988,8 @@ async function runActive() {
 function finishRun(code, ms) {
   if (!run) return;
   const failed = code !== 0;
-  $("code-output-title").textContent = code === null ? "Stopped" : `Exited with code ${code} · ${(ms / 1000).toFixed(1)}s`;
+  $("code-output-title").textContent =
+    code === null ? "Stopped" : `Exited with code ${code} · ${(ms / 1000).toFixed(1)}s`;
   $("code-output").classList.toggle("failed", failed);
   $("code-fix-btn").hidden = !failed || !run.output.trim();
   $("code-run-btn").hidden = false;
@@ -1004,7 +1124,7 @@ function init() {
   window.addEventListener("beforeunload", persist);
 }
 
-window.hermesIde = {
+window.tobyIde = {
   show: async () => {
     try {
       await ensureStarted();

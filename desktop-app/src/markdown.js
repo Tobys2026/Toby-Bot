@@ -57,9 +57,16 @@
   const QUOTE = /^ {0,3}>\s?/;
   const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
   const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-  const isTable = (lines, i) => lines[i].includes("|") && (lines[i + 1] || "").includes("|") && DIVIDER.test(lines[i + 1]);
-  const startsBlock = (lines, i) => HEADING.test(lines[i]) || RULE.test(lines[i]) || QUOTE.test(lines[i]) || ITEM.test(lines[i]) || isTable(lines, i);
+  const cells = (line) =>
+    line
+      .trim()
+      .replace(/^\||\|$/g, "")
+      .split("|")
+      .map((c) => c.trim());
+  const isTable = (lines, i) =>
+    lines[i].includes("|") && (lines[i + 1] || "").includes("|") && DIVIDER.test(lines[i + 1]);
+  const startsBlock = (lines, i) =>
+    HEADING.test(lines[i]) || RULE.test(lines[i]) || QUOTE.test(lines[i]) || ITEM.test(lines[i]) || isTable(lines, i);
 
   /** Builds nested lists from the item at `i`; returns the list and the next line. */
   function list(lines, i, openLink) {
@@ -81,7 +88,11 @@
       } else if (!m && item && lines[i].trim() && /^\s{2,}/.test(lines[i])) {
         item.append(" ", ...inline(lines[i].trim(), openLink));
         i++;
-      } else if (!lines[i].trim() && ITEM.test(lines[i + 1] || "") && lines[i + 1].match(ITEM)[1].length >= indent.length) {
+      } else if (
+        !lines[i].trim() &&
+        ITEM.test(lines[i + 1] || "") &&
+        lines[i + 1].match(ITEM)[1].length >= indent.length
+      ) {
         i++; // a blank line between items
       } else {
         break;
@@ -113,7 +124,11 @@
         out.push(node);
         i = next;
       } else if (isTable(lines, i)) {
-        const row = (tag, text) => el("tr", cells(text).map((c) => el(tag, inline(c, openLink))));
+        const row = (tag, text) =>
+          el(
+            "tr",
+            cells(text).map((c) => el(tag, inline(c, openLink))),
+          );
         const head = el("thead", [row("th", line)]);
         const body = el("tbody");
         for (i += 2; i < lines.length && lines[i].includes("|"); i++) body.append(row("td", lines[i]));

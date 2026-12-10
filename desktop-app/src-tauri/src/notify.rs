@@ -13,7 +13,11 @@ pub struct Channels {
 impl Channels {
     /// Desktop + Discord, no speech.
     pub fn all_quiet() -> Self {
-        Self { desktop: true, discord: true, speak: false }
+        Self {
+            desktop: true,
+            discord: true,
+            speak: false,
+        }
     }
 }
 
@@ -21,7 +25,7 @@ pub async fn deliver(app: Option<&AppHandle>, title: &str, body: &str, ch: Chann
     if ch.desktop {
         crate::cron::send_desktop_notification(title, &crate::tools::truncate(body, 400));
         if let Some(app) = app {
-            let _ = app.emit("hermes-notice", serde_json::json!({ "title": title, "body": body }));
+            let _ = app.emit("toby-notice", serde_json::json!({ "title": title, "body": body }));
         }
     }
     if ch.discord {

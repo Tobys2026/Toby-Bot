@@ -1,6 +1,6 @@
 // Ollama status (header dot and banner) and the home screen shown in an empty chat.
-// Runs after main.js, which exposes the helpers on window.hermesApp.
-const { invokeTauri, escapeHtml, switchView, loadModels } = window.hermesApp;
+// Runs after main.js, which exposes the helpers on window.tobyApp.
+const { invokeTauri, escapeHtml, switchView, loadModels } = window.tobyApp;
 
 const chat = document.getElementById("chat-container");
 const input = document.getElementById("chat-input");
@@ -11,11 +11,13 @@ const HEALTH = {
   ok: { title: "Ollama is running", banner: "" },
   offline: {
     title: "Ollama is not running",
-    banner: 'Ollama isn’t running, so only instant commands like “open downloads” work. <button type="button" class="btn btn-sm btn-ghost">Start Ollama</button>',
+    banner:
+      'Ollama isn’t running, so only instant commands like “open downloads” work. <button type="button" class="btn btn-sm btn-ghost">Start Ollama</button>',
   },
   nomodel: {
     title: "No model installed",
-    banner: 'No model is installed yet, so only instant commands like “open downloads” work. <button type="button" class="btn btn-sm btn-ghost">Choose a model</button>',
+    banner:
+      'No model is installed yet, so only instant commands like “open downloads” work. <button type="button" class="btn btn-sm btn-ghost">Choose a model</button>',
   },
 };
 
@@ -36,7 +38,9 @@ async function checkHealth() {
     banner.classList.toggle("offline", next === "offline");
     banner.innerHTML = HEALTH[next].banner;
     banner.hidden = next === "ok";
-    banner.querySelector("button")?.addEventListener("click", next === "offline" ? startOllama : () => switchView("models"));
+    banner
+      .querySelector("button")
+      ?.addEventListener("click", next === "offline" ? startOllama : () => switchView("models"));
     render();
   }
   if (modelsChanged) loadModels();
@@ -49,7 +53,7 @@ async function startOllama() {
   try {
     await invokeTauri("start_ollama");
   } catch (e) {
-    window.hermesApp.showToastNotification(String(e));
+    window.tobyApp.showToastNotification(String(e));
   }
   if (button) button.disabled = false;
   await checkHealth();
@@ -100,17 +104,11 @@ function whenText(at, now) {
 }
 
 function card(view, title, lines, empty) {
-  const body = lines.length
-    ? lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("")
-    : `<p class="empty">${empty}</p>`;
+  const body = lines.length ? lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("") : `<p class="empty">${empty}</p>`;
   return `<button type="button" class="home-card" data-view="${view}"><h3>${title}</h3>${body}</button>`;
 }
 
-const SUGGESTIONS = [
-  "What’s on my task list?",
-  "Remind me to stretch in 30 minutes",
-  "How is this computer doing?",
-];
+const SUGGESTIONS = ["What’s on my task list?", "Remind me to stretch in 30 minutes", "How is this computer doing?"];
 
 let renderId = 0;
 
@@ -140,9 +138,24 @@ async function render() {
   home.innerHTML = `
     <h2>What are we working on?</h2>
     <div class="home-grid">
-      ${card("tasks", "Tasks", top.map((t) => t.title), "Nothing to do. Add something here.")}
-      ${card("cron", "Coming up", upcoming.map((u) => `${whenText(u.at, now)} · ${u.job.name}`), "Nothing scheduled.")}
-      ${card("dispatch", "Running agents", running.map((j) => j.task), "No agents running.")}
+      ${card(
+        "tasks",
+        "Tasks",
+        top.map((t) => t.title),
+        "Nothing to do. Add something here.",
+      )}
+      ${card(
+        "cron",
+        "Coming up",
+        upcoming.map((u) => `${whenText(u.at, now)} · ${u.job.name}`),
+        "Nothing scheduled.",
+      )}
+      ${card(
+        "dispatch",
+        "Running agents",
+        running.map((j) => j.task),
+        "No agents running.",
+      )}
     </div>
     <div class="home-try">
       ${SUGGESTIONS.map((s) => `<button type="button" class="chip">${s}</button>`).join("")}

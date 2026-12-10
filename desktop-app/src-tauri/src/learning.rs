@@ -19,8 +19,7 @@ pub struct LearnedFactEvent {
 }
 
 pub fn get_memories_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/admin".to_string());
-    let dir = PathBuf::from(home).join(".hermes").join("memories");
+    let dir = crate::settings::data_dir().join("memories");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -38,7 +37,7 @@ pub fn init_memories_if_missing() {
     if !user_path.exists() {
         let initial_user = "\
 # User Profile & Working Style
-- Project: Building TBA Bot (Hermes local AI agent desktop app with voice, dispatch, and terminal).
+- Project: Building Toby Bot (local AI agent desktop app with voice, dispatch, and terminal).
 - Workstation: Linux OS with NVIDIA RTX 5070 GPU (12GB GDDR7) and Ryzen 9 7950X.
 - Style: Prefers direct, concise, high-signal technical candor with zero emojis.
 - Architecture: Emphasizes maintainable, sensible engineering, anti-sycophantic evaluation, and copy-ready Markdown code blocks.
@@ -112,7 +111,11 @@ fn parse_entries(content: &str) -> Vec<Entry> {
             flush(&mut prose, &mut out);
             let text = t[2..].trim().to_string();
             if !text.is_empty() {
-                out.push(Entry { start: i, end: i + 1, text });
+                out.push(Entry {
+                    start: i,
+                    end: i + 1,
+                    text,
+                });
             }
         } else if t == SEPARATOR {
             flush(&mut prose, &mut out);
@@ -156,7 +159,9 @@ pub fn is_valid_fact(fact: &str) -> bool {
     }
     let lower = t.to_lowercase();
     // Filter out typical AI chat leakage and conversational output
-    if lower.contains("hermes:")
+    !(lower.contains("hermes:")
+        || lower.contains("toby bot:")
+        || lower.contains("toby:")
         || lower.contains("assistant:")
         || lower.contains("user:")
         || lower.contains("```")
@@ -170,11 +175,7 @@ pub fn is_valid_fact(fact: &str) -> bool {
         || lower.starts_with("sure, ")
         || lower.starts_with("here is ")
         || lower.starts_with("http://")
-        || lower.starts_with("https://")
-    {
-        return false;
-    }
-    true
+        || lower.starts_with("https://"))
 }
 
 fn memory_path(target: &str) -> PathBuf {
@@ -352,10 +353,31 @@ pub fn extract_immediate_facts_from_query(user_query: &str) -> Vec<(String, Stri
         ("i prefer ", "preference"),
         ("call me ", "identity"),
     ];
-    const FILLERS: &[&str] = &["please ", "also ", "and ", "btw ", "ok ", "okay ", "hermes, ", "hey hermes, ", "note: "];
+    const FILLERS: &[&str] = &[
+        "please ",
+        "also ",
+        "and ",
+        "btw ",
+        "ok ",
+        "okay ",
+        "hermes, ",
+        "hey hermes, ",
+        "toby, ",
+        "hey toby, ",
+        "note: ",
+    ];
     const SKIP_STARTS: &[&str] = &[
-        "when ", "if ", "what ", "how ", "some key facts", "some facts", "key facts", "facts about", "things about",
-        "details about", "my details",
+        "when ",
+        "if ",
+        "what ",
+        "how ",
+        "some key facts",
+        "some facts",
+        "key facts",
+        "facts about",
+        "things about",
+        "details about",
+        "my details",
     ];
 
     let mut candidates: Vec<(String, String, String)> = Vec::new();
@@ -381,7 +403,12 @@ pub fn extract_immediate_facts_from_query(user_query: &str) -> Vec<(String, Stri
             .max_by_key(|(t, _, _)| t.len());
         let Some((trigger, category, target)) = matched else { continue };
 
-        let rest = original[trigger.len()..].trim().trim_start_matches(':').trim().trim_end_matches(['.', '!']).trim();
+        let rest = original[trigger.len()..]
+            .trim()
+            .trim_start_matches(':')
+            .trim()
+            .trim_end_matches(['.', '!'])
+            .trim();
         if rest.len() < 3 || rest.len() > 240 {
             continue;
         }
@@ -412,12 +439,23 @@ pub fn pre_extract_immediate_facts(app: &AppHandle, user_query: &str) {
         if !is_valid_fact(&fact) {
             continue;
         }
-        let current = if target == "memory" { read_agent_memory() } else { read_user_profile() };
+        let current = if target == "memory" {
+            read_agent_memory()
+        } else {
+            read_user_profile()
+        };
         if has_fact(&current, &fact) {
             continue;
         }
         if append_fact(app, &fact, &target).is_ok() {
-            let _ = app.emit("context-learned", LearnedFactEvent { fact: fact.clone(), target, category });
+            let _ = app.emit(
+                "context-learned",
+                LearnedFactEvent {
+                    fact: fact.clone(),
+                    target,
+                    category,
+                },
+            );
         }
     }
 }
@@ -430,24 +468,21 @@ fn worth_llm_extraction(query: &str) -> bool {
         return false;
     }
     let lower = format!(" {} ", q.to_lowercase());
-    [" i ", " i'm ", " i've ", " my ", " me ", " mine "].iter().any(|m| lower.contains(m))
+    [" i ", " i'm ", " i've ", " my ", " me ", " mine "]
+        .iter()
+        .any(|m| lower.contains(m))
 }
 
 /// Background learning after a reply. Explicit statements were already saved by
 /// `pre_extract_immediate_facts`; this only asks the model about implicit ones.
-pub async fn process_conversation_learning(
-    app: AppHandle,
-    user_query: String,
-    assistant_reply: String,
-    model: String,
-) {
+pub async fn process_conversation_learning(app: AppHandle, user_query: String, assistant_reply: String, model: String) {
     if !extract_immediate_facts_from_query(&user_query).is_empty() || !worth_llm_extraction(&user_query) {
         return;
     }
     let existing_user = read_user_profile();
     let existing_memory = read_agent_memory();
     let prompt = format!(
-        "You are Hermes's persistent intelligence extractor. Analyze this exchange:\n\
+        "You are Toby Bot's persistent intelligence extractor. Analyze this exchange:\n\
         User: \"{}\"\n\
         Assistant: \"{}\"\n\n\
         Known User Info:\n{}\n\n\
@@ -509,12 +544,23 @@ pub async fn process_conversation_learning(
         if !is_valid_fact(clean) {
             continue;
         }
-        let current = if target == "memory" { read_agent_memory() } else { read_user_profile() };
+        let current = if target == "memory" {
+            read_agent_memory()
+        } else {
+            read_user_profile()
+        };
         if has_fact(&current, clean) {
             continue;
         }
         if append_fact(&app, clean, &target).is_ok() {
-            let _ = app.emit("context-learned", LearnedFactEvent { fact: clean.to_string(), target, category });
+            let _ = app.emit(
+                "context-learned",
+                LearnedFactEvent {
+                    fact: clean.to_string(),
+                    target,
+                    category,
+                },
+            );
         }
     }
 }
@@ -532,7 +578,10 @@ mod tests {
         assert_eq!(facts("My name is Sam."), vec!["my name is Sam"]);
         assert_eq!(facts("Please remember that I use fish."), vec!["Remember: I use fish"]);
         assert_eq!(facts("Never use tabs in Rust files"), vec!["Rule: never use tabs in Rust files"]);
-        assert_eq!(facts("Thanks. From now on, answer in British English."), vec!["Rule: from now on, answer in British English"]);
+        assert_eq!(
+            facts("Thanks. From now on, answer in British English."),
+            vec!["Rule: from now on, answer in British English"]
+        );
     }
 
     #[test]
@@ -569,7 +618,10 @@ mod tests {
         assert_eq!(parse_facts_from_markdown(bullets), vec!["likes tea", "uses fish"]);
 
         let hermes = "First entry\nspans two lines\n§\nSecond entry\n§\n- a bullet\n";
-        assert_eq!(parse_facts_from_markdown(hermes), vec!["First entry spans two lines", "Second entry", "a bullet"]);
+        assert_eq!(
+            parse_facts_from_markdown(hermes),
+            vec!["First entry spans two lines", "Second entry", "a bullet"]
+        );
 
         let entries = parse_entries(hermes);
         let second = &entries[1];

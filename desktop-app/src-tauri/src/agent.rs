@@ -13,8 +13,22 @@ const MAX_ROUNDS: usize = 12;
 /// Tools that only read: the same call twice in a turn gives the same result, unless
 /// something else ran in between.
 const READ_ONLY_TOOLS: &[&str] = &[
-    "read_file", "list_dir", "search_files", "code_outline", "read_symbol", "search_history", "search_documents",
-    "git_info", "skills", "web_search", "fetch_url", "transcribe_audio", "outline", "read_lines", "find_in_file", "find_files",
+    "read_file",
+    "list_dir",
+    "search_files",
+    "code_outline",
+    "read_symbol",
+    "search_history",
+    "search_documents",
+    "git_info",
+    "skills",
+    "web_search",
+    "fetch_url",
+    "transcribe_audio",
+    "outline",
+    "read_lines",
+    "find_in_file",
+    "find_files",
 ];
 const APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 /// How long Ollama may stay silent (loading a model, thinking) before the turn gives up.
@@ -114,8 +128,7 @@ impl Observer for DesktopObserver {
 
 type Answer = (Decision, Option<String>);
 
-static PENDING: LazyLock<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Answer>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static PENDING: LazyLock<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Answer>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Answers a pending approval, optionally with the user's reason for denying it.
 /// Returns false if it already expired or was answered.
@@ -187,7 +200,13 @@ pub async fn model_capabilities(model: &str) -> Vec<String> {
             .json()
             .await
             .ok()?;
-        Some(v.get("capabilities")?.as_array()?.iter().filter_map(|c| c.as_str().map(String::from)).collect())
+        Some(
+            v.get("capabilities")?
+                .as_array()?
+                .iter()
+                .filter_map(|c| c.as_str().map(String::from))
+                .collect(),
+        )
     }
     .await
     .unwrap_or_default();
@@ -200,10 +219,10 @@ pub async fn model_capabilities(model: &str) -> Vec<String> {
 }
 
 pub fn base_persona() -> String {
-    let home = crate::settings::home_dir();
-    match std::fs::read_to_string(home.join(".hermes/SOUL.md")) {
+    match std::fs::read_to_string(crate::settings::data_dir().join("SOUL.md")) {
         Ok(c) if !c.trim().is_empty() => c.trim().to_string(),
-        _ => "You are Toby Bot, the user's personal assistant and technical advisor. Be direct, concise and correct. Never use emojis.".to_string(),
+        _ => "You are Toby Bot, the user's personal assistant and technical advisor. Be direct, concise and correct. Never use emojis."
+            .to_string(),
     }
 }
 
@@ -225,7 +244,11 @@ fn without_memory_sections(persona: &str) -> String {
 }
 
 fn system_prompt(opts: &TurnOptions, has_tools: bool) -> String {
-    let mut p = if opts.incognito { without_memory_sections(&base_persona()) } else { base_persona() };
+    let mut p = if opts.incognito {
+        without_memory_sections(&base_persona())
+    } else {
+        base_persona()
+    };
     // Date only: the system prompt heads the context, so anything that changes every minute
     // would invalidate Ollama's prompt cache for the whole conversation. The time of day is
     // attached to the latest message instead (see `to_ollama_messages`).
@@ -364,11 +387,17 @@ fn message_chars(m: &Value) -> usize {
 /// The first message to send so that the rest fits in `budget` characters. It moves in steps
 /// of HISTORY_STEP and lands on a user message; the newest user message is always kept.
 fn history_start(msgs: &[Value], budget: usize) -> usize {
-    let Some(last_user) = msgs.iter().rposition(|m| m["role"] == "user") else { return 0 };
+    let Some(last_user) = msgs.iter().rposition(|m| m["role"] == "user") else {
+        return 0;
+    };
     let sizes: Vec<usize> = msgs.iter().map(message_chars).collect();
     let mut step = 0;
     loop {
-        let start = if step == 0 { 0 } else { (step..=last_user).find(|&i| msgs[i]["role"] == "user").unwrap_or(last_user) };
+        let start = if step == 0 {
+            0
+        } else {
+            (step..=last_user).find(|&i| msgs[i]["role"] == "user").unwrap_or(last_user)
+        };
         if start >= last_user || sizes[start..].iter().sum::<usize>() <= budget {
             return start;
         }
@@ -470,13 +499,21 @@ pub async fn run_turn(
         abort: opts.abort.clone(),
         ide: opts.ide.clone(),
     };
-    let tool_defs = if opts.tools_enabled && settings.tools_enabled && supports_tools { tools::definitions(&ctx) } else { Vec::new() };
+    let tool_defs = if opts.tools_enabled && settings.tools_enabled && supports_tools {
+        tools::definitions(&ctx)
+    } else {
+        Vec::new()
+    };
     let offered: Vec<String> = tool_defs
         .iter()
         .filter_map(|d| d.pointer("/function/name").and_then(|n| n.as_str()).map(String::from))
         .collect();
     let system = system_prompt(&opts, !tool_defs.is_empty());
-    let tool_chars = if tool_defs.is_empty() { 0 } else { Value::Array(tool_defs.clone()).to_string().len() };
+    let tool_chars = if tool_defs.is_empty() {
+        0
+    } else {
+        Value::Array(tool_defs.clone()).to_string().len()
+    };
     let budget = prompt_budget(settings.num_ctx).saturating_sub(tool_chars);
     // With tools, a third of the room is kept for this turn's tool calls and results.
     let room = budget.saturating_sub(system.len());
@@ -592,7 +629,13 @@ pub async fn run_turn(
             }
         }
         // A small model in the Code view that describes a change without making it gets one nudge.
-        if calls.is_empty() && opts.ide.is_some() && !nudged && offer_tools && !traces.iter().any(|t| t.name == "propose_edits") && describes_edit(&round_text) {
+        if calls.is_empty()
+            && opts.ide.is_some()
+            && !nudged
+            && offer_tools
+            && !traces.iter().any(|t| t.name == "propose_edits")
+            && describes_edit(&round_text)
+        {
             nudged = true;
             messages.push(json!({ "role": "assistant", "content": round_text }));
             messages.push(json!({
@@ -637,8 +680,14 @@ pub async fn run_turn(
             // Models sometimes call tools they weren't given (e.g. tasks in incognito).
             let from_reply = name == "propose_edits" && reply_edits_used && ctx.ide.is_some();
             if !offered.contains(&name) && !from_reply {
-                let why = if opts.incognito { "Incognito is on, so nothing can be saved." } else { "That tool isn't available here." };
-                messages.push(json!({ "role": "tool", "tool_name": name, "content": format!("NOT DONE. {why} Tell the user it was not done.") }));
+                let why = if opts.incognito {
+                    "Incognito is on, so nothing can be saved."
+                } else {
+                    "That tool isn't available here."
+                };
+                messages.push(
+                    json!({ "role": "tool", "tool_name": name, "content": format!("NOT DONE. {why} Tell the user it was not done.") }),
+                );
                 continue;
             }
             let read_only = READ_ONLY_TOOLS.contains(&name.as_str());
@@ -677,7 +726,11 @@ pub async fn run_turn(
     if aborted && reply.trim().is_empty() {
         reply = "[Stopped]".into();
     }
-    Ok(TurnResult { reply, tools: traces, aborted })
+    Ok(TurnResult {
+        reply,
+        tools: traces,
+        aborted,
+    })
 }
 
 /// Tool calls written as text by models whose native tool calling is unreliable:
@@ -716,8 +769,20 @@ pub fn text_tool_calls(content: &str, offered: &[String]) -> Vec<Value> {
         };
         if found.is_empty() && value.is_object() {
             // `propose_edits: {…}` or `propose_edits({…})`: the tool name right before the JSON.
-            let before = content[..i].trim_end().trim_end_matches(['(', ':', '=']).trim_end().trim_end_matches('`').trim_end();
-            let word: String = before.chars().rev().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<Vec<_>>().into_iter().rev().collect();
+            let before = content[..i]
+                .trim_end()
+                .trim_end_matches(['(', ':', '='])
+                .trim_end()
+                .trim_end_matches('`')
+                .trim_end();
+            let word: String = before
+                .chars()
+                .rev()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
             if let Some(name) = find_tool(&word) {
                 found.push(json!({ "function": { "name": name, "arguments": value } }));
             }
@@ -731,9 +796,22 @@ pub fn text_tool_calls(content: &str, offered: &[String]) -> Vec<Value> {
 /// Whether a reply talks about editing the file (as opposed to answering a question).
 fn describes_edit(text: &str) -> bool {
     let t = text.to_lowercase();
-    ["insert_after_line", "new_text", "old_text", "edits:", "propose_edits", "modify ", "i'll change", "i will change", "change the", "replace the", "add a check", "fix it by"]
-        .iter()
-        .any(|k| t.contains(k))
+    [
+        "insert_after_line",
+        "new_text",
+        "old_text",
+        "edits:",
+        "propose_edits",
+        "modify ",
+        "i'll change",
+        "i will change",
+        "change the",
+        "replace the",
+        "add a check",
+        "fix it by",
+    ]
+    .iter()
+    .any(|k| t.contains(k))
 }
 
 #[cfg(test)]
@@ -759,7 +837,6 @@ fn summarize_traces(traces: &[ToolTrace]) -> String {
     out.join("\n")
 }
 
-
 fn strip_think_tags(s: &str) -> String {
     match s.rfind("</think>") {
         Some(pos) => s[pos + "</think>".len()..].trim().to_string(),
@@ -776,18 +853,24 @@ async fn run_tool(ctx: &ToolCtx, name: &str, args: &Value, observer: &dyn Observ
         ..Default::default()
     };
 
-    let allowed = match tools::policy(ctx, name, args) {
-        Policy::Auto => Ok(()),
-        Policy::Invalid(why) => {
-            trace.status = "error".into();
-            trace.output = why.clone();
-            observer.tool(&trace);
-            return (format!("Error: {why}"), Vec::new(), trace);
-        }
-        Policy::Deny(reason) => Err(reason),
-        Policy::Ask { title, detail, warning, can_always } => {
-            let remote_ok = crate::settings::get().discord.remote_approvals;
-            match ctx.surface {
+    let allowed =
+        match tools::policy(ctx, name, args) {
+            Policy::Auto => Ok(()),
+            Policy::Invalid(why) => {
+                trace.status = "error".into();
+                trace.output = why.clone();
+                observer.tool(&trace);
+                return (format!("Error: {why}"), Vec::new(), trace);
+            }
+            Policy::Deny(reason) => Err(reason),
+            Policy::Ask {
+                title,
+                detail,
+                warning,
+                can_always,
+            } => {
+                let remote_ok = crate::settings::get().discord.remote_approvals;
+                match ctx.surface {
                 Surface::Background => Err("Needs approval, which isn't possible in an unattended run.".to_string()),
                 Surface::Discord if !remote_ok => Err(
                     "Approving this from Discord is turned off (Settings > Discord > Allow approvals). Do it from the desktop app instead."
@@ -841,8 +924,8 @@ async fn run_tool(ctx: &ToolCtx, name: &str, args: &Value, observer: &dyn Observ
                     }
                 }
             }
-        }
-    };
+            }
+        };
 
     if let Err(reason) = allowed {
         trace.status = "denied".into();
@@ -876,15 +959,31 @@ async fn run_tool(ctx: &ToolCtx, name: &str, args: &Value, observer: &dyn Observ
     }
 }
 
-/// A denied file change is feedback on how Hermes writes code.
+/// A denied file change is feedback on how Toby Bot writes code.
 fn record_denied_edit(ctx: &ToolCtx, name: &str, args: &Value, reason: Option<&str>) {
-    let Some(path) = args.get("path").and_then(|p| p.as_str()).and_then(|p| tools::resolve_path(p).ok()) else { return };
+    let Some(path) = args.get("path").and_then(|p| p.as_str()).and_then(|p| tools::resolve_path(p).ok()) else {
+        return;
+    };
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let (before, proposed) = if name == "write_file" {
-        (String::new(), args.get("content").and_then(|c| c.as_str()).unwrap_or("").to_string())
+        (
+            String::new(),
+            args.get("content").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+        )
     } else {
-        let specs = if name == "edit_file" { vec![crate::code::EditSpec::from_value(args)] } else { crate::code::parse_edits(args).unwrap_or_default() };
-        match crate::code::apply_edits(&old, &specs, &crate::code::EditOptions { allow_large_deletion: true, ..Default::default() }) {
+        let specs = if name == "edit_file" {
+            vec![crate::code::EditSpec::from_value(args)]
+        } else {
+            crate::code::parse_edits(args).unwrap_or_default()
+        };
+        match crate::code::apply_edits(
+            &old,
+            &specs,
+            &crate::code::EditOptions {
+                allow_large_deletion: true,
+                ..Default::default()
+            },
+        ) {
             Ok(o) => (
                 o.hunks.iter().map(|h| h.old_text.as_str()).collect::<Vec<_>>().join("\n…\n"),
                 o.hunks.iter().map(|h| h.new_text.as_str()).collect::<Vec<_>>().join("\n…\n"),
@@ -911,7 +1010,12 @@ fn record_denied_edit(ctx: &ToolCtx, name: &str, args: &Value, reason: Option<&s
 /// Runs a prompt unattended (schedules, quick capture) and returns the reply.
 pub async fn run_background(app: &AppHandle, prompt: &str, toolset: Toolset) -> Result<String, String> {
     let (_tx, rx) = tokio::sync::watch::channel(false);
-    let history = vec![ChatMessage { role: "user".into(), content: prompt.to_string(), tools: None, attachments: None }];
+    let history = vec![ChatMessage {
+        role: "user".into(),
+        content: prompt.to_string(),
+        tools: None,
+        attachments: None,
+    }];
     let opts = TurnOptions {
         model: crate::settings::get().model,
         incognito: false,
@@ -956,7 +1060,16 @@ mod tests {
 
     #[test]
     fn old_tool_results_shrink_but_the_request_and_latest_round_stay() {
-        let mut m = vec![msg("system", 1000), msg("user", 500), msg("assistant", 0), msg("tool", 8000), msg("assistant", 0), msg("tool", 8000), msg("assistant", 0), msg("tool", 8000)];
+        let mut m = vec![
+            msg("system", 1000),
+            msg("user", 500),
+            msg("assistant", 0),
+            msg("tool", 8000),
+            msg("assistant", 0),
+            msg("tool", 8000),
+            msg("assistant", 0),
+            msg("tool", 8000),
+        ];
         let budget = 20_000;
         assert!(fit_tool_results(&mut m, 2, 6, budget));
         assert!(m.iter().map(message_chars).sum::<usize>() <= budget);

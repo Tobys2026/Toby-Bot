@@ -12,14 +12,14 @@ time by writing down corrections as rules instead of repeating mistakes.
 The app is a self-contained Tauri app with its own agent loop (`agent.rs`) that
 talks to Ollama directly with native tool calling. It does not use Hermes Agent,
 which the original plan was built around. Naming: the product is Toby Bot, but
-code, data paths (`~/.hermes/`) and the README still say "Hermes". Renaming the
+code, data paths (`~/.tobybot/`) and the README still say "Hermes". Renaming the
 paths would orphan existing user data, so it needs a migration; deferred.
 
 | Phase | State | Evidence / what is missing |
 |---|---|---|
 | 0 Foundation | Done, changed | Ollama chat via own agent loop, not Hermes |
 | 1 Notifications | Partial | `discord.rs`, `cron.rs`, `notify.rs` exist; email not implemented |
-| 2 Voice, local | Built, unverified | faster-whisper STT and Kokoro TTS are local. The traffic audit (`run_monitored_exchange.sh`, needs `tcpdump`) has not been run |
+| 2 Voice, local | Built, unverified | faster-whisper STT and Kokoro TTS are local. The traffic audit (`scripts/run_monitored_exchange.sh`, needs `tcpdump`) has not been run |
 | 3 Dispatch to Claude Code | Built | `dispatch.rs`, stream-json parsing |
 | 4 Dispatch to Antigravity | Built, unverified | `agy` path exists; rate limits and output normalisation not confirmed |
 | 5 Preference learning | Built | `learning.rs` plus `feedback.rs` for coding rules |
@@ -39,7 +39,7 @@ LibreOffice).
 | Piece | Choice | Notes |
 |---|---|---|
 | Orchestrator | Own agent loop (`agent.rs`) over Ollama | Native tool calling; approval policy in `tools.rs` |
-| Local models | `gemma4:e4b` (default), `gemma4:26b` (reasoning), `phi4-mini` (light) | Picked in the app. `models.yaml` is reference only |
+| Local models | `gemma4:e4b` (default), `gemma4:26b` (reasoning), `phi4-mini` (light) | Picked in the app. `docs/reference/models.yaml` is reference only |
 | UI | Tauri 2 + vanilla JS | Chat, Code view, tasks, memory, settings |
 | Dispatch | `claude` or `agy`, headless (`dispatch.rs`) | Runs with `--dangerously-skip-permissions` in the chosen folder |
 | Notifications | Desktop, Discord DM or webhook, speech (`notify.rs`), scheduled by `cron.rs` | Email not implemented |
@@ -100,7 +100,7 @@ Stack-agnostic: step 1 picks the language and framework per project.
 ## Files, documents and the Code view
 
 - **Attachments** (`attachments.rs`): anything dropped, pasted or picked in chat (or sent on
-  Discord) is stored under `~/.hermes/attachments/<id>/` (RAM in incognito) and turned into text:
+  Discord) is stored under `~/.tobybot/attachments/<id>/` (RAM in incognito) and turned into text:
   audio/video are transcribed locally (faster-whisper, plus still frames for vision models),
   PDFs are read with poppler and OCR'd with Tesseract when scanned, office files and slides go
   through headless LibreOffice, spreadsheets through calamine, zips are listed and their text
@@ -108,7 +108,7 @@ Stack-agnostic: step 1 picks the language and framework per project.
   ones become a pointer the model can `read_file`.
 - **Documents out** (`documents.rs`, `create_document` tool): Markdown -> HTML -> LibreOffice for
   docx/pdf/odt/rtf, Markdown slides -> flat ODP -> pptx/odp, native xlsx via rust_xlsxwriter.
-  Files land in `~/Documents/Hermes Output` and never overwrite anything.
+  Files land in `~/Documents/Toby Bot Output` and never overwrite anything.
 - **Edit engine** (`code.rs`): every change to an existing file is a set of targeted edits
   (exact text, whitespace-tolerant match, or line range), applied all-or-nothing, refused when
   ambiguous, outside the selection, deleting far more than it adds, or introducing syntax
@@ -120,8 +120,8 @@ Stack-agnostic: step 1 picks the language and framework per project.
   instead of a tool call still get reviewable, targeted edits (`edits_from_reply`).
 - **Learning from coding feedback** (`feedback.rs`): accepted/rejected changes, reasons,
   later rewrites of Hermes's code, reverts and typed corrections are logged to
-  `~/.hermes/coding_feedback.jsonl`, distilled into per-language rules in
-  `~/.hermes/memories/CODING.md` (reasons immediately, reasonless patterns in batches), and
+  `~/.tobybot/coding_feedback.jsonl`, distilled into per-language rules in
+  `~/.tobybot/memories/CODING.md` (reasons immediately, reasonless patterns in batches), and
   injected into every coding prompt with the latest corrections as examples, plus AGENTS.md
   for dispatched agents. Rules are visible and editable under Memory > Coding.
 

@@ -6,7 +6,9 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-pub const FORMATS: &[&str] = &["docx", "pdf", "odt", "rtf", "pptx", "odp", "xlsx", "ods", "csv", "md", "html", "txt"];
+pub const FORMATS: &[&str] = &[
+    "docx", "pdf", "odt", "rtf", "pptx", "odp", "xlsx", "ods", "csv", "md", "html", "txt",
+];
 
 pub struct Created {
     pub path: PathBuf,
@@ -45,10 +47,24 @@ pub fn is_default_dir(dir: &Path) -> bool {
 }
 
 fn file_stem(args: &Value, title: &str) -> String {
-    let raw = arg(args, "filename").map(|f| Path::new(f).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()).unwrap_or_else(|| title.to_string());
-    let cleaned: String = raw.chars().map(|c| if c.is_alphanumeric() || " -_.,()&'".contains(c) { c } else { '-' }).collect();
+    let raw = arg(args, "filename")
+        .map(|f| {
+            Path::new(f)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default()
+        })
+        .unwrap_or_else(|| title.to_string());
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " -_.,()&'".contains(c) { c } else { '-' })
+        .collect();
     let cleaned = cleaned.trim().trim_matches('.').to_string();
-    if cleaned.is_empty() { "Document".into() } else { crate::tools::truncate(&cleaned, 80).trim_end_matches('…').trim().to_string() }
+    if cleaned.is_empty() {
+        "Document".into()
+    } else {
+        crate::tools::truncate(&cleaned, 80).trim_end_matches('…').trim().to_string()
+    }
 }
 
 /// `dir/stem.ext`, or `stem (2).ext`... so nothing is ever overwritten.
@@ -57,7 +73,10 @@ fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    (2..1000).map(|n| dir.join(format!("{stem} ({n}).{ext}"))).find(|p| !p.exists()).unwrap_or_else(|| dir.join(format!("{stem}-{}.{ext}", crate::uuid_simple())))
+    (2..1000)
+        .map(|n| dir.join(format!("{stem} ({n}).{ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| dir.join(format!("{stem}-{}.{ext}", crate::uuid_simple())))
 }
 
 /// Planned output path, for the approval prompt.
@@ -70,7 +89,10 @@ pub fn planned_path(args: &Value) -> Result<PathBuf, String> {
 // --- markdown -> html --------------------------------------------------------------------
 
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn markdown_html(md: &str) -> String {
@@ -84,7 +106,11 @@ fn markdown_html(md: &str) -> String {
 
 /// Leads with `# title` unless the content already opens with a top-level heading.
 fn with_title(title: &str, md: &str) -> String {
-    if md.trim_start().starts_with("# ") { md.to_string() } else { format!("# {title}\n\n{md}") }
+    if md.trim_start().starts_with("# ") {
+        md.to_string()
+    } else {
+        format!("# {title}\n\n{md}")
+    }
 }
 
 fn html_page(title: &str, md: &str) -> String {
@@ -137,7 +163,10 @@ fn parse_slides(md: &str) -> Vec<Slide> {
             if let Some(s) = cur.take() {
                 slides.push(s);
             }
-            cur = Some(Slide { title: strip_inline_md(t.trim_start_matches('#')), ..Default::default() });
+            cur = Some(Slide {
+                title: strip_inline_md(t.trim_start_matches('#')),
+                ..Default::default()
+            });
             in_notes = false;
             continue;
         }
@@ -168,16 +197,23 @@ fn parse_slides(md: &str) -> Vec<Slide> {
         // Table rows become plain lines ("North  |  10"); the separator row is dropped.
         if t.starts_with('|') {
             let cells: Vec<String> = t.trim_matches('|').split('|').map(strip_inline_md).collect();
-            if !cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) {
+            if !cells
+                .iter()
+                .all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
+            {
                 slide.items.push((0, cells.join("   |   "), false));
             }
             continue;
         }
         let indent = (line.len() - line.trim_start().len()) / 2;
-        let bullet = ["- ", "* ", "+ "].iter().find_map(|b| t.strip_prefix(b)).map(String::from).or_else(|| {
-            let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
-            (digits > 0 && t[digits..].starts_with(". ")).then(|| t[digits + 2..].to_string())
-        });
+        let bullet = ["- ", "* ", "+ "]
+            .iter()
+            .find_map(|b| t.strip_prefix(b))
+            .map(String::from)
+            .or_else(|| {
+                let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+                (digits > 0 && t[digits..].starts_with(". ")).then(|| t[digits + 2..].to_string())
+            });
         match bullet {
             Some(b) => slide.items.push((indent.min(3), strip_inline_md(&b), true)),
             None => slide.items.push((0, strip_inline_md(t), false)),
@@ -233,7 +269,9 @@ fn fodp(title: &str, subtitle: Option<&str>, slides: &[Slide]) -> String {
                 for _ in 0..*level {
                     item = format!("<text:list><text:list-item>{item}</text:list-item></text:list>");
                 }
-                body.push_str(&format!(r#"<text:list text:style-name="bullets"><text:list-item>{item}</text:list-item></text:list>"#));
+                body.push_str(&format!(
+                    r#"<text:list text:style-name="bullets"><text:list-item>{item}</text:list-item></text:list>"#
+                ));
             } else {
                 body.push_str(&format!(r#"<text:p text:style-name="Pplain">{}</text:p>"#, xml(text)));
             }
@@ -242,7 +280,9 @@ fn fodp(title: &str, subtitle: Option<&str>, slides: &[Slide]) -> String {
             String::new()
         } else {
             let paras: String = s.notes.iter().map(|n| format!("<text:p>{}</text:p>", xml(n))).collect();
-            format!(r#"<presentation:notes><draw:frame svg:x="2cm" svg:y="14cm" svg:width="17cm" svg:height="10cm"><draw:text-box>{paras}</draw:text-box></draw:frame></presentation:notes>"#)
+            format!(
+                r#"<presentation:notes><draw:frame svg:x="2cm" svg:y="14cm" svg:width="17cm" svg:height="10cm"><draw:text-box>{paras}</draw:text-box></draw:frame></presentation:notes>"#
+            )
         };
         pages.push_str(&format!(
             r#"<draw:page draw:name="Slide {num}" draw:master-page-name="Default" draw:style-name="dp1">
@@ -311,8 +351,15 @@ fn tables(args: &Value) -> Vec<Table> {
             .enumerate()
             .filter_map(|(i, s)| {
                 let rows = s.get("rows")?.as_array()?;
-                let rows: Vec<Vec<String>> = rows.iter().filter_map(|r| r.as_array().map(|c| c.iter().map(cell_string).collect())).collect();
-                let name = s.get("name").and_then(|n| n.as_str()).map(String::from).unwrap_or_else(|| format!("Sheet{}", i + 1));
+                let rows: Vec<Vec<String>> = rows
+                    .iter()
+                    .filter_map(|r| r.as_array().map(|c| c.iter().map(cell_string).collect()))
+                    .collect();
+                let name = s
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .map(String::from)
+                    .unwrap_or_else(|| format!("Sheet{}", i + 1));
                 Some((name, rows))
             })
             .collect();
@@ -326,7 +373,11 @@ fn tables(args: &Value) -> Vec<Table> {
     let mut rows: Vec<Vec<String>> = Vec::new();
     let flush = |rows: &mut Vec<Vec<String>>, out: &mut Vec<Table>, heading: &str| {
         if !rows.is_empty() {
-            let name = if heading.is_empty() { format!("Sheet{}", out.len() + 1) } else { heading.to_string() };
+            let name = if heading.is_empty() {
+                format!("Sheet{}", out.len() + 1)
+            } else {
+                heading.to_string()
+            };
             out.push((name, std::mem::take(rows)));
         }
     };
@@ -334,7 +385,10 @@ fn tables(args: &Value) -> Vec<Table> {
         let t = line.trim();
         if t.starts_with('|') {
             let cells: Vec<String> = t.trim_matches('|').split('|').map(|c| c.trim().to_string()).collect();
-            if cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) {
+            if cells
+                .iter()
+                .all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
+            {
                 continue; // separator row
             }
             rows.push(cells);
@@ -350,7 +404,12 @@ fn tables(args: &Value) -> Vec<Table> {
 }
 
 fn sheet_name(name: &str, used: &mut Vec<String>) -> String {
-    let mut n: String = name.chars().filter(|c| !"[]:*?/\\".contains(*c)).collect::<String>().trim().to_string();
+    let mut n: String = name
+        .chars()
+        .filter(|c| !"[]:*?/\\".contains(*c))
+        .collect::<String>()
+        .trim()
+        .to_string();
     if n.is_empty() {
         n = format!("Sheet{}", used.len() + 1);
     }
@@ -368,7 +427,10 @@ fn sheet_name(name: &str, used: &mut Vec<String>) -> String {
 fn write_xlsx(path: &Path, tables: &[Table]) -> Result<(), String> {
     use rust_xlsxwriter::{Color, Format, FormatBorder, Workbook};
     let mut wb = Workbook::new();
-    let header = Format::new().set_bold().set_background_color(Color::RGB(0xE5E7EB)).set_border_bottom(FormatBorder::Thin);
+    let header = Format::new()
+        .set_bold()
+        .set_background_color(Color::RGB(0xE5E7EB))
+        .set_border_bottom(FormatBorder::Thin);
     let mut used = Vec::new();
     for (name, rows) in tables {
         let ws = wb.add_worksheet();
@@ -380,7 +442,13 @@ fn write_xlsx(path: &Path, tables: &[Table]) -> Result<(), String> {
                     ws.write_string_with_format(r16, c16, cell, &header).map(|_| ())
                 } else if let Some(f) = cell.strip_prefix('=') {
                     ws.write_formula(r16, c16, format!("={f}").as_str()).map(|_| ())
-                } else if let Ok(n) = cell.replace(',', "").parse::<f64>().map_err(|_| ()).and_then(|n| if cell.starts_with('0') && cell.len() > 1 && !cell.contains('.') { Err(()) } else { Ok(n) }) {
+                } else if let Ok(n) = cell.replace(',', "").parse::<f64>().map_err(|_| ()).and_then(|n| {
+                    if cell.starts_with('0') && cell.len() > 1 && !cell.contains('.') {
+                        Err(())
+                    } else {
+                        Ok(n)
+                    }
+                }) {
                     // Leading zeros (IDs, phone numbers) stay text.
                     ws.write_number(r16, c16, n).map(|_| ())
                 } else if cell.eq_ignore_ascii_case("true") || cell.eq_ignore_ascii_case("false") {
@@ -400,21 +468,26 @@ fn write_xlsx(path: &Path, tables: &[Table]) -> Result<(), String> {
 }
 
 fn csv_escape(s: &str) -> String {
-    if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() }
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
 }
 
 // --- create ------------------------------------------------------------------------------
 
 /// Builds the file. Blocking (LibreOffice can take a few seconds).
 pub fn create(args: &Value) -> Result<Created, String> {
-    let format = normalize_format(arg(args, "format").unwrap_or("docx")).ok_or_else(|| format!("Unsupported format. Use one of: {}", FORMATS.join(", ")))?;
+    let format = normalize_format(arg(args, "format").unwrap_or("docx"))
+        .ok_or_else(|| format!("Unsupported format. Use one of: {}", FORMATS.join(", ")))?;
     let title = arg(args, "title").unwrap_or("Document").to_string();
     let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let dir = target_dir(args)?;
     crate::tools::check_writable(&dir.join("x"))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
     let path = unique_path(&dir, &file_stem(args, &title), format);
-    let tmp = PathBuf::from(format!("/dev/shm/hermes-doc-{}", crate::uuid_simple()));
+    let tmp = PathBuf::from(format!("/dev/shm/tobybot-doc-{}", crate::uuid_simple()));
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
 
     let result = (|| -> Result<String, String> {
@@ -423,7 +496,11 @@ pub fn create(args: &Value) -> Result<Created, String> {
                 if content.trim().is_empty() {
                     return Err("content is empty".into());
                 }
-                let body = if format == "md" { with_title(&title, &content) } else { content.clone() };
+                let body = if format == "md" {
+                    with_title(&title, &content)
+                } else {
+                    content.clone()
+                };
                 std::fs::write(&path, body).map_err(|e| e.to_string())?;
                 Ok(format!("{} words", content.split_whitespace().count()))
             }
@@ -454,7 +531,11 @@ pub fn create(args: &Value) -> Result<Created, String> {
                 }
                 let src = tmp.join("slides.fodp");
                 std::fs::write(&src, fodp(&title, arg(args, "subtitle"), &slides)).map_err(|e| e.to_string())?;
-                let target = if format == "pptx" { "pptx:Impress Office Open XML" } else { "odp:impress8" };
+                let target = if format == "pptx" {
+                    "pptx:Impress Office Open XML"
+                } else {
+                    "odp:impress8"
+                };
                 let produced = crate::attachments::soffice_convert(&src, target, None, &tmp)?;
                 std::fs::copy(&produced, &path).map_err(|e| e.to_string())?;
                 Ok(format!("{} slides", slides.len() + 1))
@@ -462,10 +543,16 @@ pub fn create(args: &Value) -> Result<Created, String> {
             "xlsx" | "ods" | "csv" => {
                 let tables = tables(args);
                 if tables.is_empty() || tables.iter().all(|t| t.1.is_empty()) {
-                    return Err("No rows found. Pass sheets=[{name, rows:[[header, ...], [value, ...]]}] or Markdown tables in content.".into());
+                    return Err(
+                        "No rows found. Pass sheets=[{name, rows:[[header, ...], [value, ...]]}] or Markdown tables in content.".into(),
+                    );
                 }
                 if format == "csv" {
-                    let csv: String = tables[0].1.iter().map(|r| r.iter().map(|c| csv_escape(c)).collect::<Vec<_>>().join(",") + "\n").collect();
+                    let csv: String = tables[0]
+                        .1
+                        .iter()
+                        .map(|r| r.iter().map(|c| csv_escape(c)).collect::<Vec<_>>().join(",") + "\n")
+                        .collect();
                     std::fs::write(&path, csv).map_err(|e| e.to_string())?;
                     return Ok(format!("{} rows", tables[0].1.len()));
                 }
@@ -476,7 +563,11 @@ pub fn create(args: &Value) -> Result<Created, String> {
                     std::fs::copy(&produced, &path).map_err(|e| e.to_string())?;
                 }
                 let rows: usize = tables.iter().map(|t| t.1.len()).sum();
-                Ok(format!("{} sheet{}, {rows} rows", tables.len(), if tables.len() == 1 { "" } else { "s" }))
+                Ok(format!(
+                    "{} sheet{}, {rows} rows",
+                    tables.len(),
+                    if tables.len() == 1 { "" } else { "s" }
+                ))
             }
             _ => Err("Unsupported format".into()),
         }
@@ -498,7 +589,10 @@ mod tests {
         let s = parse_slides(md);
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].title, "Intro");
-        assert_eq!(s[0].items, vec![(0, "One".into(), true), (1, "Nested".into(), true), (0, "Two".into(), true)]);
+        assert_eq!(
+            s[0].items,
+            vec![(0, "One".into(), true), (1, "Nested".into(), true), (0, "Two".into(), true)]
+        );
         assert_eq!(s[0].notes, vec!["say hi".to_string()]);
         assert_eq!(s[1].items[2], (0, "Plain line".into(), false));
         let long: String = (0..12).map(|i| format!("- item {i}\n")).collect();
@@ -521,9 +615,11 @@ mod tests {
     #[test]
     #[ignore]
     fn every_format_round_trips_through_extraction() {
-        // HERMES_KEEP_TEST_DOCS=<folder> keeps the files there for a look.
-        let keep = std::env::var_os("HERMES_KEEP_TEST_DOCS").map(PathBuf::from);
-        let dir = keep.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("hermes-doc-test-{}", crate::uuid_simple())));
+        // TOBYBOT_KEEP_TEST_DOCS=<folder> keeps the files there for a look.
+        let keep = std::env::var_os("TOBYBOT_KEEP_TEST_DOCS").map(PathBuf::from);
+        let dir = keep
+            .clone()
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("tobybot-doc-test-{}", crate::uuid_simple())));
         let md = "## Findings\n- Revenue grew **12%**\n- Costs fell\n\n| Region | Total |\n|---|---|\n| North | 10 |\n| South | 0042 |\n\nNotes: mention the north";
         for format in FORMATS {
             let args = serde_json::json!({ "title": "Quarterly Review", "format": format, "content": md, "subtitle": "Q3", "directory": dir.to_string_lossy() });
@@ -531,12 +627,18 @@ mod tests {
             assert!(created.path.exists(), "{format}");
             if let Some(text) = crate::attachments::document_text(&created.path) {
                 let text = text.unwrap_or_else(|e| panic!("{format} extract: {e}"));
-                let expect = if matches!(*format, "xlsx" | "ods" | "csv") { "North" } else { "Revenue grew" };
+                let expect = if matches!(*format, "xlsx" | "ods" | "csv") {
+                    "North"
+                } else {
+                    "Revenue grew"
+                };
                 assert!(text.contains(expect), "{format}: {text}");
             }
             println!("{format}: {} ({})", created.path.display(), created.detail);
         }
-        let again = create(&serde_json::json!({ "title": "Quarterly Review", "format": "md", "content": "x", "directory": dir.to_string_lossy() })).unwrap();
+        let again =
+            create(&serde_json::json!({ "title": "Quarterly Review", "format": "md", "content": "x", "directory": dir.to_string_lossy() }))
+                .unwrap();
         assert!(again.path.to_string_lossy().ends_with("Quarterly Review (2).md"));
         if keep.is_none() {
             let _ = std::fs::remove_dir_all(&dir);

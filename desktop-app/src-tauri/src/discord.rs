@@ -12,8 +12,8 @@ use crate::tools::Toolset;
 use serde::Serialize;
 use serenity::all::{
     ButtonStyle, ChannelId, Client, ComponentInteraction, Context, CreateActionRow, CreateAttachment, CreateButton,
-    CreateInteractionResponse, CreateInteractionResponseMessage, CreateMessage, EditMessage, EventHandler, GatewayIntents,
-    Http, Interaction, Message, MessageFlags, MessageId, Ready, ShardManager, UserId,
+    CreateInteractionResponse, CreateInteractionResponseMessage, CreateMessage, EditMessage, EventHandler, GatewayIntents, Http,
+    Interaction, Message, MessageFlags, MessageId, Ready, ShardManager, UserId,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,8 +43,12 @@ pub struct PairRequest {
 
 static HTTP: RwLock<Option<Arc<Http>>> = RwLock::new(None);
 static SHARDS: Mutex<Option<Arc<ShardManager>>> = Mutex::new(None);
-static STATUS: LazyLock<Mutex<DiscordStatus>> =
-    LazyLock::new(|| Mutex::new(DiscordStatus { state: "off".into(), ..Default::default() }));
+static STATUS: LazyLock<Mutex<DiscordStatus>> = LazyLock::new(|| {
+    Mutex::new(DiscordStatus {
+        state: "off".into(),
+        ..Default::default()
+    })
+});
 static PAIRS: Mutex<Vec<PairRequest>> = Mutex::new(Vec::new());
 static CHANNEL_LOCKS: LazyLock<Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static ABORTS: LazyLock<Mutex<HashMap<u64, tokio::sync::watch::Sender<bool>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -116,7 +120,9 @@ pub fn invite_url(token: &str) -> Option<String> {
         .ok()?;
     let id = String::from_utf8(bytes).ok().filter(|s| s.chars().all(|c| c.is_ascii_digit()))?;
     // View channels, send messages, send in threads, embed links, attach files, read history.
-    Some(format!("https://discord.com/oauth2/authorize?client_id={id}&scope=bot&permissions=274878032896"))
+    Some(format!(
+        "https://discord.com/oauth2/authorize?client_id={id}&scope=bot&permissions=274878032896"
+    ))
 }
 
 // --- lifecycle -------------------------------------------------------------------------
@@ -127,7 +133,12 @@ async fn start_locked(app: AppHandle) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let s = crate::settings::get().discord;
     if !s.enabled || s.token.trim().is_empty() {
-        set_status(&app, |st| *st = DiscordStatus { state: "off".into(), ..Default::default() });
+        set_status(&app, |st| {
+            *st = DiscordStatus {
+                state: "off".into(),
+                ..Default::default()
+            }
+        });
         return;
     }
     set_status(&app, |st| {
@@ -135,7 +146,9 @@ async fn start_locked(app: AppHandle) {
         st.error = None;
     });
     let intents = GatewayIntents::DIRECT_MESSAGES | GatewayIntents::GUILD_MESSAGES;
-    let built = Client::builder(s.token.trim(), intents).event_handler(Handler { app: app.clone() }).await;
+    let built = Client::builder(s.token.trim(), intents)
+        .event_handler(Handler { app: app.clone() })
+        .await;
     let mut client = match built {
         Ok(c) => c,
         Err(e) => {
@@ -196,7 +209,12 @@ async fn stop_locked(app: &AppHandle) {
     if let Ok(mut h) = HTTP.write() {
         *h = None;
     }
-    set_status(app, |st| *st = DiscordStatus { state: "off".into(), ..Default::default() });
+    set_status(app, |st| {
+        *st = DiscordStatus {
+            state: "off".into(),
+            ..Default::default()
+        }
+    });
 }
 
 /// Stops any running client and starts one from the current settings.
@@ -209,7 +227,11 @@ pub async fn restart(app: AppHandle) {
 // --- outbound --------------------------------------------------------------------------
 
 fn owner_id() -> Option<UserId> {
-    crate::settings::get().discord.owner_id.and_then(|id| id.parse::<u64>().ok()).map(UserId::new)
+    crate::settings::get()
+        .discord
+        .owner_id
+        .and_then(|id| id.parse::<u64>().ok())
+        .map(UserId::new)
 }
 
 pub async fn dm_owner(text: &str) -> Result<(), String> {
@@ -226,7 +248,11 @@ fn split_message(text: &str, limit: usize) -> Vec<String> {
     let mut fence: Option<String> = None;
     for line in text.lines() {
         // Byte-based budget (a char limit would let multi-byte text overflow).
-        let line = if line.len() > limit / 2 { crate::tools::truncate(line, limit / 8) } else { line.to_string() };
+        let line = if line.len() > limit / 2 {
+            crate::tools::truncate(line, limit / 8)
+        } else {
+            line.to_string()
+        };
         if !current.trim().is_empty() && current.len() + line.len() + 1 > limit - 8 {
             if fence.is_some() {
                 current.push_str("```");
@@ -238,7 +264,11 @@ fn split_message(text: &str, limit: usize) -> Vec<String> {
             }
         }
         if let Some(rest) = line.trim_start().strip_prefix("```") {
-            fence = if fence.is_some() { None } else { Some(format!("```{}", rest.trim())) };
+            fence = if fence.is_some() {
+                None
+            } else {
+                Some(format!("```{}", rest.trim()))
+            };
         }
         current.push_str(&line);
         current.push('\n');
@@ -295,7 +325,11 @@ fn spawn_update_worker(http: Arc<Http>, channel: ChannelId) -> tokio::sync::mpsc
         while let Some(update) = rx.recv().await {
             match update {
                 Update::Tool(t) => {
-                    let line = format!("-# {} · {}", crate::tools::truncate(&t.label, 90).replace('`', "'"), status_word(&t.status));
+                    let line = format!(
+                        "-# {} · {}",
+                        crate::tools::truncate(&t.label, 90).replace('`', "'"),
+                        status_word(&t.status)
+                    );
                     match lines.iter_mut().find(|(id, _)| *id == t.id) {
                         Some(entry) => entry.1 = line,
                         None => lines.push((t.id.clone(), line)),
@@ -314,13 +348,25 @@ fn spawn_update_worker(http: Arc<Http>, channel: ChannelId) -> tokio::sync::mpsc
                     }
                 }
                 Update::Approval(req) => {
-                    let mut content = format!("**{}**\n```\n{}\n```", req.title, crate::tools::truncate(&req.detail, 1500).replace("```", "'''"));
+                    let mut content = format!(
+                        "**{}**\n```\n{}\n```",
+                        req.title,
+                        crate::tools::truncate(&req.detail, 1500).replace("```", "'''")
+                    );
                     if let Some(w) = &req.warning {
                         content.push_str(&format!("\n{w}"));
                     }
-                    let mut buttons = vec![CreateButton::new(format!("hermes:approve:{}", req.id)).label("Approve").style(ButtonStyle::Success)];
-                    buttons.push(CreateButton::new(format!("hermes:deny:{}", req.id)).label("Deny").style(ButtonStyle::Danger));
-                    let msg = CreateMessage::new().content(content).components(vec![CreateActionRow::Buttons(buttons)]);
+                    let mut buttons = vec![CreateButton::new(format!("hermes:approve:{}", req.id))
+                        .label("Approve")
+                        .style(ButtonStyle::Success)];
+                    buttons.push(
+                        CreateButton::new(format!("hermes:deny:{}", req.id))
+                            .label("Deny")
+                            .style(ButtonStyle::Danger),
+                    );
+                    let msg = CreateMessage::new()
+                        .content(content)
+                        .components(vec![CreateActionRow::Buttons(buttons)]);
                     let _ = channel.send_message(&*http, msg).await;
                     // Approval prompts break up the status block; start a new one after it.
                     status_msg = None;
@@ -360,7 +406,13 @@ impl EventHandler for Handler {
         let mentioned = msg.mentions.iter().any(|u| u.id.to_string() == bot_id);
         if !is_dm {
             if mentioned {
-                let _ = msg.channel_id.say(&ctx.http, "I only chat in DMs, since my replies can include private details. Message me directly.").await;
+                let _ = msg
+                    .channel_id
+                    .say(
+                        &ctx.http,
+                        "I only chat in DMs, since my replies can include private details. Message me directly.",
+                    )
+                    .await;
             }
             return;
         }
@@ -373,7 +425,12 @@ impl EventHandler for Handler {
             Some(_) => {}
         }
 
-        let text = msg.content.replace(&format!("<@{bot_id}>"), "").replace(&format!("<@!{bot_id}>"), "").trim().to_string();
+        let text = msg
+            .content
+            .replace(&format!("<@{bot_id}>"), "")
+            .replace(&format!("<@!{bot_id}>"), "")
+            .trim()
+            .to_string();
         if let Some(reply) = handle_command(&self.app, &msg, &text).await {
             let _ = send_long(&ctx.http, msg.channel_id, &reply).await;
             return;
@@ -401,24 +458,40 @@ async fn handle_pairing(app: &AppHandle, ctx: &Context, msg: &Message) {
         None => {
             let nanos = chrono::Local::now().timestamp_subsec_nanos();
             let code = format!("{:06}", (nanos ^ 0x5bd1e995) % 1_000_000);
-            let req = PairRequest { user_id: user_id.clone(), name: msg.author.name.clone(), code: code.clone() };
+            let req = PairRequest {
+                user_id: user_id.clone(),
+                name: msg.author.name.clone(),
+                code: code.clone(),
+            };
             if let Ok(mut p) = PAIRS.lock() {
                 p.retain(|r| r.user_id != user_id);
                 p.push(req.clone());
             }
             let _ = app.emit("discord-pair-request", &req);
-            crate::cron::send_desktop_notification("Discord pairing request", &format!("{} wants to pair (code {code}). Approve it in Toby Bot > Settings > Discord.", req.name));
+            crate::cron::send_desktop_notification(
+                "Discord pairing request",
+                &format!(
+                    "{} wants to pair (code {code}). Approve it in Toby Bot > Settings > Discord.",
+                    req.name
+                ),
+            );
             code
         }
     };
     let _ = msg
         .channel_id
-        .say(&ctx.http, format!("Hi! To pair, open Toby Bot on your PC and approve the request in Settings > Discord.\nCode: **{code}**"))
+        .say(
+            &ctx.http,
+            format!("Hi! To pair, open Toby Bot on your PC and approve the request in Settings > Discord.\nCode: **{code}**"),
+        )
         .await;
 }
 
 pub async fn approve_pairing(app: &AppHandle, user_id: &str) -> Result<(), String> {
-    let req = pair_requests().into_iter().find(|p| p.user_id == user_id).ok_or("No such pairing request")?;
+    let req = pair_requests()
+        .into_iter()
+        .find(|p| p.user_id == user_id)
+        .ok_or("No such pairing request")?;
     crate::settings::update(|s| {
         s.discord.owner_id = Some(req.user_id.clone());
         s.discord.owner_name = Some(req.name.clone());
@@ -465,8 +538,17 @@ async fn handle_command(app: &AppHandle, msg: &Message, text: &str) -> Option<St
             "Fresh conversation started.".into()
         }
         "stop" => {
-            let stopped = ABORTS.lock().ok().and_then(|mut m| m.remove(&msg.channel_id.get())).map(|tx| tx.send(true).is_ok()).unwrap_or(false);
-            if stopped { "Stopped.".into() } else { "Nothing is running.".into() }
+            let stopped = ABORTS
+                .lock()
+                .ok()
+                .and_then(|mut m| m.remove(&msg.channel_id.get()))
+                .map(|tx| tx.send(true).is_ok())
+                .unwrap_or(false);
+            if stopped {
+                "Stopped.".into()
+            } else {
+                "Nothing is running.".into()
+            }
         }
         "status" => crate::tools::system_status_text().await,
         "tasks" => crate::tasks::describe(Some("todo")),
@@ -540,7 +622,7 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
         let is_audio = ct.starts_with("audio/") || msg.flags.is_some_and(|f| f.contains(MessageFlags::IS_VOICE_MESSAGE));
         if is_audio {
             let bytes = att.download().await.map_err(|e| e.to_string())?;
-            let path = std::path::PathBuf::from(format!("/dev/shm/hermes_discord_{}.ogg", crate::uuid_simple()));
+            let path = std::path::PathBuf::from(format!("/dev/shm/tobybot-discord_{}.ogg", crate::uuid_simple()));
             std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
             let transcript = crate::voice::transcribe(&path).await;
             let _ = std::fs::remove_file(&path);
@@ -589,7 +671,12 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
 
     let sid = session_id(channel);
     let mut history = crate::session::load_session(&sid).map(|s| s.messages).unwrap_or_default();
-    history.push(ChatMessage { role: "user".into(), content: user_text.clone(), tools: None, attachments: (!files.is_empty()).then_some(files) });
+    history.push(ChatMessage {
+        role: "user".into(),
+        content: user_text.clone(),
+        tools: None,
+        attachments: (!files.is_empty()).then_some(files),
+    });
     let window_start = history.len().saturating_sub(HISTORY_LIMIT) / HISTORY_STEP * HISTORY_STEP;
 
     crate::learning::pre_extract_immediate_facts(&app, &user_text);
@@ -598,7 +685,9 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
     if let Ok(mut m) = ABORTS.lock() {
         m.insert(channel.get(), tx);
     }
-    let observer = Arc::new(DiscordObserver { tx: spawn_update_worker(http.clone(), channel) });
+    let observer = Arc::new(DiscordObserver {
+        tx: spawn_update_worker(http.clone(), channel),
+    });
     let opts = TurnOptions {
         model: model.clone(),
         incognito: false,
@@ -618,11 +707,17 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
     let result = match result {
         Ok(r) => r,
         Err(e) => {
-            let _ = channel.say(&*http, format!("Something went wrong: {}", crate::tools::truncate(&e, 300))).await;
+            let _ = channel
+                .say(&*http, format!("Something went wrong: {}", crate::tools::truncate(&e, 300)))
+                .await;
             return Ok(());
         }
     };
-    let mut reply = if result.reply.trim().is_empty() { "Done.".to_string() } else { result.reply.clone() };
+    let mut reply = if result.reply.trim().is_empty() {
+        "Done.".to_string()
+    } else {
+        result.reply.clone()
+    };
     if let Some(h) = heard {
         reply = format!("-# heard: {}\n{reply}", crate::tools::truncate(h.trim(), 300).replace('\n', " "));
     }
@@ -630,7 +725,7 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
 
     if crate::settings::get().discord.voice_replies && !result.aborted {
         let voice = crate::settings::get().voice;
-        if let Ok(ogg) = crate::voice::render_ogg(&result.reply, &voice, &format!("hermes_reply_{}", crate::uuid_simple())).await {
+        if let Ok(ogg) = crate::voice::render_ogg(&result.reply, &voice, &format!("tobybot-reply_{}", crate::uuid_simple())).await {
             if let Ok(file) = CreateAttachment::path(&ogg).await {
                 let _ = channel.send_message(&*http, CreateMessage::new().add_file(file)).await;
             }
@@ -653,19 +748,30 @@ async fn handle_turn(app: AppHandle, http: Arc<Http>, msg: Message, text: String
     if !result.aborted {
         // In the background: awaiting it here would hold the channel lock and delay the next message.
         let reply_copy = result.reply.clone();
-        tauri::async_runtime::spawn(crate::learning::process_conversation_learning(app.clone(), user_text, reply_copy, model));
+        tauri::async_runtime::spawn(crate::learning::process_conversation_learning(
+            app.clone(),
+            user_text,
+            reply_copy,
+            model,
+        ));
     }
     Ok(())
 }
 
 async fn handle_button(ctx: &Context, comp: &ComponentInteraction) {
-    let Some(rest) = comp.data.custom_id.strip_prefix("hermes:") else { return };
+    let Some(rest) = comp.data.custom_id.strip_prefix("hermes:") else {
+        return;
+    };
     let Some((action, id)) = rest.split_once(':') else { return };
     if Some(comp.user.id) != owner_id() {
         let _ = comp
             .create_response(
                 &ctx.http,
-                CreateInteractionResponse::Message(CreateInteractionResponseMessage::new().content("Only the paired account can do that.").ephemeral(true)),
+                CreateInteractionResponse::Message(
+                    CreateInteractionResponseMessage::new()
+                        .content("Only the paired account can do that.")
+                        .ephemeral(true),
+                ),
             )
             .await;
         return;
@@ -685,7 +791,9 @@ async fn handle_button(ctx: &Context, comp: &ComponentInteraction) {
         .create_response(
             &ctx.http,
             CreateInteractionResponse::UpdateMessage(
-                CreateInteractionResponseMessage::new().content(format!("{original}\n-# {verdict}")).components(vec![]),
+                CreateInteractionResponseMessage::new()
+                    .content(format!("{original}\n-# {verdict}"))
+                    .components(vec![]),
             ),
         )
         .await;

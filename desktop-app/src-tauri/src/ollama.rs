@@ -20,7 +20,7 @@ async fn answers() -> bool {
 }
 
 fn spawn() -> Result<Child, String> {
-    let dir = crate::settings::hermes_dir();
+    let dir = crate::settings::data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let log = std::fs::File::create(dir.join("ollama.log")).map_err(|e| e.to_string())?;
     Command::new("ollama")
@@ -29,7 +29,16 @@ fn spawn() -> Result<Child, String> {
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log)
         .spawn()
-        .map_err(|e| format!("Could not start Ollama: {e}"))
+        .map_err(spawn_error)
+}
+
+/// A missing program is the common first-run problem, so it gets its own plain message.
+fn spawn_error(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        "Ollama is not installed. Install it from https://ollama.com, then press Start Ollama.".to_string()
+    } else {
+        format!("Could not start Ollama: {e}")
+    }
 }
 
 /// Returns once Ollama answers.
@@ -51,7 +60,7 @@ pub async fn ensure_running() -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("Ollama did not start. See ~/.hermes/ollama.log".into())
+    Err("Ollama did not start. See ~/.tobybot/ollama.log".into())
 }
 
 pub fn stop() {
@@ -60,5 +69,23 @@ pub fn stop() {
         // SAFETY: the pid belongs to our own child, which has not been waited on.
         unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
         let _ = child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spawn_error;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn a_missing_binary_says_to_install_ollama() {
+        let msg = spawn_error(Error::from(ErrorKind::NotFound));
+        assert!(msg.contains("not installed") && msg.contains("ollama.com"));
+    }
+
+    #[test]
+    fn other_errors_keep_their_detail() {
+        let msg = spawn_error(Error::new(ErrorKind::PermissionDenied, "denied"));
+        assert!(msg.contains("denied"));
     }
 }

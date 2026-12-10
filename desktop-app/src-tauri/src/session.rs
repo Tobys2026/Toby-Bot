@@ -34,30 +34,22 @@ pub struct SessionSummary {
 }
 
 pub fn get_sessions_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/admin".to_string());
-    let dir = PathBuf::from(home).join(".hermes").join("sessions");
+    let dir = crate::settings::data_dir().join("sessions");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
 
 /// Session IDs become file names, so only allow a conservative character set.
 fn session_file_path(session_id: &str) -> Result<PathBuf, String> {
-    let valid = !session_id.is_empty()
-        && session_id.len() <= 128
-        && session_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let valid =
+        !session_id.is_empty() && session_id.len() <= 128 && session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if !valid {
         return Err(format!("Invalid session id '{session_id}'"));
     }
     Ok(get_sessions_dir().join(format!("{session_id}.json")))
 }
 
-pub fn save_session(
-    session_id: String,
-    title: Option<String>,
-    messages: Vec<ChatMessage>,
-) -> Result<String, String> {
+pub fn save_session(session_id: String, title: Option<String>, messages: Vec<ChatMessage>) -> Result<String, String> {
     let file_path = session_file_path(&session_id)?;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
@@ -81,9 +73,7 @@ pub fn save_session(
         generate_title(&messages)
     };
 
-    let created_at = existing
-        .map(|e| e.created_at)
-        .unwrap_or_else(|| now.clone());
+    let created_at = existing.map(|e| e.created_at).unwrap_or_else(|| now.clone());
 
     let session = ChatSession {
         id: session_id.clone(),
@@ -93,8 +83,7 @@ pub fn save_session(
         messages,
     };
 
-    let json = serde_json::to_string_pretty(&session)
-        .map_err(|e| format!("Serialization error: {e}"))?;
+    let json = serde_json::to_string_pretty(&session).map_err(|e| format!("Serialization error: {e}"))?;
     // Atomic, so a crash mid-write can't leave a truncated (and then silently skipped) session.
     crate::settings::write_private(&file_path, &json).map_err(|e| format!("Failed to write session file: {e}"))?;
 
@@ -107,8 +96,7 @@ pub fn load_session(session_id: &str) -> Result<ChatSession, String> {
         return Err(format!("Session '{session_id}' not found"));
     }
 
-    let data = std::fs::read_to_string(&file_path)
-        .map_err(|e| format!("Failed to read session: {e}"))?;
+    let data = std::fs::read_to_string(&file_path).map_err(|e| format!("Failed to read session: {e}"))?;
     serde_json::from_str(&data).map_err(|e| format!("Parse error: {e}"))
 }
 
